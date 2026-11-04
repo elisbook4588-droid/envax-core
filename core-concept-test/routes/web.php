@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Core\OrganizationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Middleware\EnsureTeamMembership;
@@ -16,6 +17,10 @@ Route::prefix('{current_team}')
 Route::middleware(['auth'])->group(function () {
     Route::post('invitations/{invitation}/accept', [TeamInvitationController::class, 'accept'])->name('invitations.accept');
     Route::delete('invitations/{invitation}', [TeamInvitationController::class, 'decline'])->name('invitations.decline');
+
+    // Core — rutas de prueba de autorización (Clase 4)
+    Route::get('core/organizations/{organization}', [OrganizationController::class, 'show'])
+        ->name('core.organizations.show');
 });
 
 require __DIR__.'/settings.php';
