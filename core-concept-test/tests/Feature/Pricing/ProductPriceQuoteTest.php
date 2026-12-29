@@ -49,4 +49,27 @@ class ProductPriceQuoteTest extends TestCase
         $this->actingAs($operator)->getJson('/api/v1/pricing/products/ENVAX-LOCAL-VASO-7OZ/quote?quantity=1000&currency=COP')
             ->assertOk()->assertJson(['unit_price' => 180, 'minimum_quantity' => 1000]);
     }
+
+    public function test_quote_breaks_down_included_and_excluded_product_tax(): void
+    {
+        $operator = User::where('email', 'pos-integration@envax.local')->firstOrFail();
+        $product = EloquentProduct::where('sku', 'ENVAX-LOCAL-VASO-7OZ')->firstOrFail();
+        $scope = ['organization_id' => $product->organization_id, 'site_id' => $product->site_id, 'product_id' => $product->id];
+
+        DB::table('product_tax_rules')->insert($scope + [
+            'tax_code' => 'VAT-TEST', 'tax_rate_percent' => 19, 'tax_included' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->actingAs($operator)->getJson('/api/v1/pricing/products/ENVAX-LOCAL-VASO-7OZ/quote?quantity=2&currency=COP')
+            ->assertOk()->assertJson([
+                'tax_code' => 'VAT-TEST', 'tax_rate_percent' => 19, 'tax_included' => true,
+                'taxable_amount' => 7563.0252, 'tax_amount' => 1436.9748, 'total_amount' => 9000,
+            ]);
+
+        DB::table('product_tax_rules')->where($scope)->update(['tax_included' => false]);
+        $this->actingAs($operator)->getJson('/api/v1/pricing/products/ENVAX-LOCAL-VASO-7OZ/quote?quantity=2&currency=COP')
+            ->assertOk()->assertJson([
+                'tax_included' => false, 'taxable_amount' => 9000, 'tax_amount' => 1710, 'total_amount' => 10710,
+            ]);
+    }
 }

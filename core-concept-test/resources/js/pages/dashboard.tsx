@@ -14,6 +14,7 @@ import {
     Plus,
     ScanLine,
     Search,
+    ShoppingCart,
     Users,
     Wifi,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import PendingInvitationsModal from '@/components/pending-invitations-modal';
 import CycleCountDemo from '@/components/cycle-count-demo';
 import ExceptionReviewDemo from '@/components/exception-review-demo';
 import OrderManagerDemo from '@/components/order-manager-demo';
+import PointOfSale from '@/components/point-of-sale';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { dashboard } from '@/routes';
@@ -35,6 +37,7 @@ export default function Dashboard({ pendingInvitations = [] }: Props) {
     const [showCycleCount, setShowCycleCount] = useState(false);
     const [showExceptions, setShowExceptions] = useState(false);
     const [showOrders, setShowOrders] = useState(false);
+    const [showPos, setShowPos] = useState(false);
     const [showInvitations, setShowInvitations] = useState(
         pendingInvitations.length > 0,
     );
@@ -50,7 +53,15 @@ export default function Dashboard({ pendingInvitations = [] }: Props) {
                 open={pendingInvitations.length > 0 && showInvitations}
                 onOpenChange={setShowInvitations}
             />
-            {showOrders ? (
+            {showPos ? (
+                <PointOfSale
+                    onBack={() => setShowPos(false)}
+                    onOpenCash={() => {
+                        const currentTeam = page.props.currentTeam;
+                        if (currentTeam) router.visit(`/${currentTeam.slug}/cash`);
+                    }}
+                />
+            ) : showOrders ? (
                 <OrderManagerDemo onBack={() => setShowOrders(false)} />
             ) : showExceptions ? (
                 <ExceptionReviewDemo onBack={() => setShowExceptions(false)} />
@@ -75,6 +86,13 @@ export default function Dashboard({ pendingInvitations = [] }: Props) {
                             </p>
                         </div>
                         <div className="flex items-center gap-2">
+                            <Button
+                                className="bg-[#075fe4] text-white hover:bg-[#054fbd]"
+                                onClick={() => setShowPos(true)}
+                            >
+                                <ShoppingCart className="size-4" />
+                                Punto de venta
+                            </Button>
                             <Button
                                 variant="outline"
                                 className="border-slate-200 bg-white text-[#102d58] hover:bg-slate-50"

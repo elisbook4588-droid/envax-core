@@ -25,5 +25,9 @@ class Product
         public readonly ?\DateTimeInterface $createdAt = null,
         public readonly ?\DateTimeInterface $updatedAt = null,
         public readonly ?\DateTimeInterface $deletedAt = null,
+        public readonly ?string $brand = null,
+        public readonly array $categories = [],
+        public readonly ?float $lowStockThreshold = null,
+        public readonly array $packagingUnits = [],
     ) {}
 }

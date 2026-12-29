@@ -75,6 +75,10 @@ class EloquentProduct extends Model
             createdAt: $this->created_at,
             updatedAt: $this->updated_at,
             deletedAt: $this->deleted_at,
+            brand: $this->brand,
+            categories: $this->categories ?? [],
+            lowStockThreshold: $this->low_stock_threshold === null ? null : (float) $this->low_stock_threshold,
+            packagingUnits: $this->packaging_units ?? [],
         );
     }
 

@@ -12,6 +12,55 @@ use Illuminate\Support\Facades\DB;
 
 class SaleController extends Controller
 {
+    public function show(Request $request, int $sale): JsonResponse
+    {
+        $user = $request->user();
+        $organizationId = (int) ($user?->organization_id ?? 0);
+        $siteId = (int) ($user?->current_site_id ?? 0);
+        abort_unless($user?->hasPermission('sales.view') && $organizationId > 0 && $siteId > 0
+            && DB::table('organization_user')->where('organization_id', $organizationId)->where('user_id', $user->id)->exists()
+            && DB::table('site_user')->where('site_id', $siteId)->where('user_id', $user->id)->exists()
+            && EloquentSite::query()->whereKey($siteId)->where('organization_id', $organizationId)->where('is_active', true)->exists(), 403);
+
+        $receipt = DB::table('sales')->where('id', $sale)->where('organization_id', $organizationId)
+            ->where('site_id', $siteId)->first();
+        abort_unless($receipt, 404);
+        $customer = DB::table('customers')->where('id', $receipt->customer_id)
+            ->where('organization_id', $organizationId)->first(['customer_number', 'name']);
+        $lines = DB::table('sale_lines')->where('sale_id', $receipt->id)
+            ->where('organization_id', $organizationId)->where('site_id', $siteId)->orderBy('id')->get();
+        $payments = DB::table('sale_payments')->where('sale_id', $receipt->id)
+            ->where('organization_id', $organizationId)->where('site_id', $siteId)->orderBy('id')->get();
+
+        return response()->json(['success' => true, 'receipt' => [
+            'sale_id' => (int) $receipt->id,
+            'sale_number' => $receipt->sale_number,
+            'status' => $receipt->status,
+            'completed_at' => $receipt->completed_at,
+            'currency' => $receipt->currency,
+            'customer' => $customer ? ['number' => $customer->customer_number, 'name' => $customer->name] : null,
+            'subtotal_amount' => (float) $receipt->subtotal_amount,
+            'tax_total' => (float) $receipt->tax_total,
+            'total_amount' => (float) $receipt->total_amount,
+            'lines' => $lines->map(fn (object $line): array => [
+                'sku' => $line->product_sku_snapshot,
+                'name' => $line->product_name_snapshot,
+                'quantity' => (float) $line->quantity,
+                'unit_price' => (float) $line->unit_price,
+                'tax_code' => $line->tax_code,
+                'tax_rate_percent' => $line->tax_rate_percent === null ? null : (float) $line->tax_rate_percent,
+                'tax_included' => $line->tax_included === null ? null : (bool) $line->tax_included,
+                'taxable_amount' => (float) $line->taxable_amount,
+                'tax_amount' => (float) $line->tax_amount,
+                'line_total' => (float) $line->line_total,
+            ])->values(),
+            'payments' => $payments->map(fn (object $payment): array => [
+                'method' => $payment->method, 'amount' => (float) $payment->amount,
+                'currency' => $payment->currency, 'status' => $payment->status,
+            ])->values(),
+        ]]);
+    }
+
     public function store(Request $request, CaptureCashSale $capture): JsonResponse
     {
         $user = $request->user();
@@ -44,6 +93,7 @@ class SaleController extends Controller
 
             $status = ($result['replayed'] ?? false) ? 200 : 201;
             unset($result['replayed']);
+
             return response()->json(['success' => true] + $result, $status);
         } catch (SaleOperationException $exception) {
             $status = match ($exception->error) {
@@ -51,6 +101,7 @@ class SaleController extends Controller
                 'idempotency_conflict', 'insufficient_stock' => 409,
                 default => 422,
             };
+
             return response()->json(['error' => $exception->error, 'message' => $exception->getMessage()], $status);
         }
     }

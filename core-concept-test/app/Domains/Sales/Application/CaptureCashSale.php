@@ -7,6 +7,7 @@ use App\Domains\Cashier\Infrastructure\EloquentCashSession;
 use App\Domains\Core\Application\AuditLogger;
 use App\Domains\Pricing\Application\PriceQuoteException;
 use App\Domains\Pricing\Application\QuoteProductPrice;
+use App\Domains\Pricing\Application\QuoteProductTax;
 use App\Domains\Warehouse\Application\RegisterStockMovement;
 use App\Domains\Warehouse\Infrastructure\EloquentProduct;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ class CaptureCashSale
         private RegisterCashMovement $cashMovement,
         private RegisterStockMovement $stockMovement,
         private QuoteProductPrice $priceQuote,
+        private QuoteProductTax $taxQuote,
     ) {}
 
     /** @param array<string,mixed> $input */
@@ -43,6 +45,7 @@ class CaptureCashSale
                 if (! hash_equals((string) $existing->idempotency_fingerprint, $fingerprint)) {
                     throw new SaleOperationException('idempotency_conflict', 'La clave de idempotencia ya fue usada con otra venta.');
                 }
+
                 return $this->response($existing) + ['replayed' => true];
             }
 
@@ -57,6 +60,8 @@ class CaptureCashSale
                 throw new SaleOperationException('customer_not_found', 'El cliente no existe o no está activo en la organización.');
             }
 
+            $subtotal = 0.0;
+            $taxTotal = 0.0;
             $total = 0.0;
             $lines = [];
             foreach ($input['lines'] as $line) {
@@ -73,9 +78,14 @@ class CaptureCashSale
                     throw new SaleOperationException($exception->error, $exception->getMessage());
                 }
                 $unitPrice = $quote['unit_price'];
-                $lineTotal = $quote['line_total'];
+                $tax = $this->taxQuote->execute(
+                    $input['organization_id'], $input['site_id'], (int) $product->id, $quote['line_total'],
+                );
+                $lineTotal = $tax['total_amount'];
+                $subtotal = round($subtotal + $tax['taxable_amount'], 4);
+                $taxTotal = round($taxTotal + $tax['tax_amount'], 4);
                 $total = round($total + $lineTotal, 4);
-                $lines[] = compact('product', 'quantity', 'unitPrice', 'lineTotal', 'quote');
+                $lines[] = compact('product', 'quantity', 'unitPrice', 'lineTotal', 'quote', 'tax');
             }
             if ($total <= 0) {
                 throw new SaleOperationException('invalid_total', 'El total de la venta debe ser mayor que cero.');
@@ -89,7 +99,8 @@ class CaptureCashSale
                 'organization_id' => $input['organization_id'], 'site_id' => $input['site_id'], 'user_id' => $input['user_id'],
                 'customer_id' => $input['customer_id'], 'cash_session_id' => $session->id,
                 'sale_number' => 'ENVAX-'.now()->format('YmdHis').'-'.Str::upper(Str::random(6)), 'status' => 'completed',
-                'total_amount' => $total, 'currency' => strtoupper($input['currency'] ?? 'COP'),
+                'subtotal_amount' => $subtotal, 'tax_total' => $taxTotal, 'total_amount' => $total,
+                'currency' => strtoupper($input['currency'] ?? 'COP'),
                 'idempotency_key' => $input['idempotency_key'], 'idempotency_fingerprint' => $fingerprint,
                 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
@@ -101,8 +112,13 @@ class CaptureCashSale
                     'product_id' => $line['product']->id, 'product_sku_snapshot' => $line['product']->sku,
                     'product_name_snapshot' => $line['product']->name, 'quantity' => $line['quantity'],
                     'unit_price' => $line['unitPrice'], 'line_total' => $line['lineTotal'],
+                    'tax_code' => $line['tax']['tax_code'],
+                    'tax_rate_percent' => $line['tax']['tax_rate_percent'],
+                    'tax_included' => $line['tax']['tax_included'],
+                    'taxable_amount' => $line['tax']['taxable_amount'],
+                    'tax_amount' => $line['tax']['tax_amount'],
                     'price_tier_id' => $line['quote']['price_tier_id'],
-                    'pricing_snapshot' => json_encode($line['quote'], JSON_THROW_ON_ERROR),
+                    'pricing_snapshot' => json_encode($line['quote'] + $line['tax'], JSON_THROW_ON_ERROR),
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
                 $movement = $this->stockMovement->execute([
@@ -134,7 +150,7 @@ class CaptureCashSale
             $this->auditLogger->log('sales.sale.completed', [
                 'organization_id' => $input['organization_id'], 'user_id' => $input['user_id'],
                 'subject_type' => 'sale', 'subject_id' => $sale, 'subject_reference' => $saleRow->sale_number,
-            ], [], ['status' => 'completed', 'total_amount' => $total, 'line_count' => count($lines), 'payment_method' => 'cash']);
+            ], [], ['status' => 'completed', 'subtotal_amount' => $subtotal, 'tax_total' => $taxTotal, 'total_amount' => $total, 'line_count' => count($lines), 'payment_method' => 'cash']);
 
             return $this->response($saleRow) + ['replayed' => false];
         });
@@ -142,6 +158,13 @@ class CaptureCashSale
 
     private function response(object $sale): array
     {
-        return ['sale_id' => (int) $sale->id, 'sale_number' => $sale->sale_number, 'status' => $sale->status, 'total_amount' => (float) $sale->total_amount];
+        return [
+            'sale_id' => (int) $sale->id,
+            'sale_number' => $sale->sale_number,
+            'status' => $sale->status,
+            'subtotal_amount' => (float) $sale->subtotal_amount,
+            'tax_total' => (float) $sale->tax_total,
+            'total_amount' => (float) $sale->total_amount,
+        ];
     }
 }

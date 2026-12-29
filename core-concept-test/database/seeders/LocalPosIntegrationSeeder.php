@@ -47,6 +47,7 @@ class LocalPosIntegrationSeeder extends Seeder
             $permissionRows = [
                 ['name' => 'Crear pedidos de prueba', 'slug' => 'orders.create', 'action' => 'create', 'module' => 'orders'],
                 ['name' => 'Registrar ventas locales de prueba', 'slug' => 'sales.create', 'action' => 'create', 'module' => 'sales'],
+                ['name' => 'Consultar comprobantes locales de prueba', 'slug' => 'sales.view', 'action' => 'view', 'module' => 'sales'],
                 ['name' => 'Abrir caja local de prueba', 'slug' => 'cash.sessions.create', 'action' => 'create', 'module' => 'cash'],
                 ['name' => 'Consultar caja local de prueba', 'slug' => 'cash.sessions.view', 'action' => 'view', 'module' => 'cash'],
                 ['name' => 'Registrar relevo local de prueba', 'slug' => 'cash.sessions.handoff', 'action' => 'handoff', 'module' => 'cash'],
@@ -67,7 +68,7 @@ class LocalPosIntegrationSeeder extends Seeder
                 ['name' => 'POS Local Integration (FICTICIO)'],
             );
             $role->permissions()->syncWithoutDetaching(array_values(array_intersect_key($permissionIds, array_flip([
-                'orders.create', 'sales.create', 'cash.sessions.create', 'cash.sessions.view', 'cash.sessions.handoff',
+                'orders.create', 'sales.create', 'sales.view', 'cash.sessions.create', 'cash.sessions.view', 'cash.sessions.handoff',
                 'cash.movements.create', 'cash.counts.create', 'cash.expenses.create', 'pricing.quote', 'catalog.products.manage',
             ]))));
             $supervisorRole = EloquentRole::firstOrCreate(

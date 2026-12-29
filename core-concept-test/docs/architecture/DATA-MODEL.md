@@ -48,6 +48,16 @@ La idempotencia usa una restricción única parcial en PostgreSQL para `(created
 
 Las reglas tributarias se guardan en Pricing. Warehouse conserva la identidad física/comercial del SKU, sus presentaciones y el umbral de reposición.
 
+### Sales — ventas POS y comprobantes
+
+| Tabla | Dueño | ¿Pueden leer otros dominios? | Notas |
+|-------|-------|------------------------------|-------|
+| `sales` | Sales | Sí (solo lectura por comprobante) | Venta completada, subtotales gravables, impuesto total, total cobrado, caja y referencias a CRM. |
+| `sale_lines` | Sales | Sí (solo lectura por venta) | Snapshot de SKU, nombre, precio, regla tributaria aplicada, base gravable, impuesto y total de línea. |
+| `sale_payments` | Sales | Sí (solo lectura por venta) | Pago capturado y moneda. |
+
+El comprobante conserva los valores tributarios de la operación aunque Pricing cambie la regla del producto después. La venta cobra el total gravable más impuesto, actualiza stock y caja dentro de una transacción y deja auditoría.
+
 ### Orders — OMS acotado (pedido comercial)
 
 | Tabla | Dueño | ¿Pueden leer otros dominios? | Notas |

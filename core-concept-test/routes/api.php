@@ -35,6 +35,8 @@ Route::get('v1/session', [ApiSessionController::class, 'show'])
 Route::post('v1/sales', [SaleController::class, 'store'])
     ->middleware(['auth', 'verified'])
     ->name('api.sales.store');
+Route::get('v1/sales/{sale}/receipt', [SaleController::class, 'show'])
+    ->whereNumber('sale')->middleware(['auth', 'verified'])->name('api.sales.receipt');
 
 Route::get('v1/pricing/products/{sku}/quote', [ProductPriceQuoteController::class, 'show'])
     ->middleware(['auth', 'verified'])
