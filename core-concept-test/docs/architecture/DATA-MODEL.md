@@ -27,7 +27,7 @@ Cada tabla tiene un **dueño** (el dominio que puede escribirla). Otros dominios
 
 | Tabla | Dueño | ¿Pueden leer otros dominios? | Notas |
 |-------|-------|------------------------------|-------|
-| `products` | Warehouse | Sí (solo lectura por ID/SKU) | SKU, UOM, external_trade_item_id (GTIN mapeado, no obligatorio). |
+| `products` | Warehouse | Sí (solo lectura por ID/SKU) | SKU, marca, categorías, unidad base, presentaciones y umbral de bajo stock. GTIN mapeado es opcional. No contiene precio ni regla tributaria. |
 | `stock_balances` | Warehouse | Sí (solo lectura por ID) | Saldo físico por producto/ubicación/lote. No se edita directamente. |
 | `stock_movements` | Warehouse | Sí (solo lectura) | Movimiento confirmado: origen, destino, cantidad, operador, evidencia. |
 | `cycle_counts` | Warehouse | Sí (solo lectura) | Conteo cíclico: estado pending_review/approved/rejected. |
@@ -38,6 +38,15 @@ Cada tabla tiene un **dueño** (el dominio que puede escribirla). Otros dominios
 La idempotencia usa una restricción única parcial en PostgreSQL para `(created_by, device_id, idempotency_key)` cuando las dos columnas de compatibilidad histórica no son nulas. En SQLite/MySQL se mantiene un índice único convencional, cuyo comportamiento con `NULL` permite múltiples registros históricos. Los nuevos conteos son obligatorios en aplicación y almacenan `idempotency_fingerprint`; una misma clave con huella distinta devuelve conflicto `409`. Los registros históricos sin huella no pueden reconstruirse de forma segura y no se consideran equivalentes a un payload nuevo.
 
 **Regla C-06:** solo confirmación física válida modifica saldo. Una reserva no es stock. `difference` en `cycle_count_lines` es evidencia, no ajuste automático.
+
+### Pricing — precios y reglas tributarias
+
+| Tabla | Dueño | ¿Pueden leer otros dominios? | Notas |
+|-------|-------|------------------------------|-------|
+| `product_price_tiers` | Pricing | Sí (solo lectura por cotización) | Tarifas activas por producto, cantidad, moneda y vigencia. |
+| `product_tax_rules` | Pricing | Sí (solo lectura) | Código, tasa porcentual y tratamiento de precio con/sin impuesto por producto y sede. `product_id` es una referencia suelta a Warehouse. |
+
+Las reglas tributarias se guardan en Pricing. Warehouse conserva la identidad física/comercial del SKU, sus presentaciones y el umbral de reposición.
 
 ### Orders — OMS acotado (pedido comercial)
 

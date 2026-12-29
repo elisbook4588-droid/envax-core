@@ -56,6 +56,7 @@ class LocalPosIntegrationSeeder extends Seeder
                 ['name' => 'Solicitar gasto local de prueba', 'slug' => 'cash.expenses.create', 'action' => 'create', 'module' => 'cash'],
                 ['name' => 'Aprobar gasto local de prueba', 'slug' => 'cash.expenses.approve', 'action' => 'approve', 'module' => 'cash'],
                 ['name' => 'Consultar precios locales de prueba', 'slug' => 'pricing.quote', 'action' => 'quote', 'module' => 'pricing'],
+                ['name' => 'Administrar ficha comercial local de prueba', 'slug' => 'catalog.products.manage', 'action' => 'manage', 'module' => 'catalog'],
             ];
             $permissionIds = collect($permissionRows)->mapWithKeys(fn (array $row): array => [$row['slug'] => (int) EloquentPermission::firstOrCreate(
                 ['slug' => $row['slug']],
@@ -67,7 +68,7 @@ class LocalPosIntegrationSeeder extends Seeder
             );
             $role->permissions()->syncWithoutDetaching(array_values(array_intersect_key($permissionIds, array_flip([
                 'orders.create', 'sales.create', 'cash.sessions.create', 'cash.sessions.view', 'cash.sessions.handoff',
-                'cash.movements.create', 'cash.counts.create', 'cash.expenses.create', 'pricing.quote',
+                'cash.movements.create', 'cash.counts.create', 'cash.expenses.create', 'pricing.quote', 'catalog.products.manage',
             ]))));
             $supervisorRole = EloquentRole::firstOrCreate(
                 ['organization_id' => $organization->id, 'slug' => 'envax-cash-supervisor-local'],

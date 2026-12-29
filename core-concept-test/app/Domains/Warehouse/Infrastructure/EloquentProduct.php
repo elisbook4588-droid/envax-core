@@ -42,10 +42,17 @@ class EloquentProduct extends Model
         'external_trade_item_id',
         'uom',
         'is_active',
+        'brand',
+        'categories',
+        'low_stock_threshold',
+        'packaging_units',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'categories' => 'array',
+        'low_stock_threshold' => 'decimal:4',
+        'packaging_units' => 'array',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
         'deleted_at' => 'datetime',

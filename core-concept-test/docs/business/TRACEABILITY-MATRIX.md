@@ -20,6 +20,7 @@
 | W-12 | Rechazar conteo sin líneas | Validación de entrada: al menos una línea requerida. | `RegisterCycleCount::execute` valida `lines` no vacío | `tests/Feature/Warehouse/RegisterCycleCountTest::test_conteo_sin_lineas_devuelve_422` | ✅ Implementado |
 | W-13 | Transacción local atómica (movimiento + saldo) | Regla de concurrencia A-07: revalidar versión antes de aplicar efectos. Commit local del hecho dueño. | `EloquentStockRepository::recordMovementWithBalanceUpdate` (DB::transaction) | `tests/Feature/Warehouse/RegisterStockMovementTest` (entrada y salida verifican saldo atómicamente) | ✅ Implementado |
 | W-14 | Auditoría de movimientos | Cada movimiento registra operador, evidencia, confirmed_at, correlation_id. | `StockMovement` entidad + `EloquentStockMovement` | `tests/Feature/Warehouse/RegisterStockMovementTest::test_movimiento_registra_evidencia_y_confirmed_at` | ✅ Implementado |
+| W-15 | Mantener ficha comercial de SKU | C-04: Warehouse conserva marca/categorías, unidad base, presentaciones y umbral de reposición; reglas tributarias son propiedad de Pricing. Los cambios quedan auditados. | `ProductController@index/updateCommercialProfile` + `product_tax_rules` | `tests/Feature/Warehouse/ProductCatalogTest` | ✅ Implementado |
 
 ## Reglas del dominio Warehouse aplicadas (C)
 
@@ -36,6 +37,7 @@
 | POST | `/api/v1/warehouse/products` | `api.warehouse.products.store` | Registrar producto |
 | GET | `/api/v1/warehouse/products/{sku}` | `api.warehouse.products.show` | Consultar producto por SKU |
 | GET | `/api/v1/warehouse/products/{product}/balance` | `api.warehouse.products.balance` | `GetStockBalance` |
+| PUT | `/api/v1/warehouse/products/{sku}/commercial-profile` | `api.warehouse.products.profile.update` | Actualizar perfil validado y auditable |
 | POST | `/api/v1/warehouse/movements` | `api.warehouse.movements.store` | `RegisterStockMovement` |
 | POST | `/api/v1/warehouse/counts` | `api.warehouse.counts.store` | `RegisterCycleCount` |
 | GET | `/api/v1/warehouse/counts/pending` | `api.warehouse.counts.pending` | Listar conteos pendientes |

@@ -52,4 +52,63 @@ class ProductCatalogTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('products/index'));
     }
+
+    public function test_commercial_profile_saves_tax_packaging_categories_and_audits_the_change(): void
+    {
+        $operator = User::where('email', 'pos-integration@envax.local')->firstOrFail();
+
+        $this->actingAs($operator)->putJson('/api/v1/warehouse/products/ENVAX-LOCAL-VASO-7OZ/commercial-profile', [
+            'brand' => 'Marca ficticia',
+            'categories' => ['Desechables', 'Vasos'],
+            'tax_code' => 'IVA',
+            'tax_rate_percent' => 19,
+            'tax_included' => true,
+            'low_stock_threshold' => 20,
+            'packaging_units' => [
+                ['code' => 'UN', 'label' => 'Unidad', 'factor' => 1, 'barcode' => 'GTIN-FICTICIO-UN', 'is_base' => true],
+                ['code' => 'CJ50', 'label' => 'Caja x 50', 'factor' => 50, 'barcode' => 'GTIN-FICTICIO-CJ50', 'is_base' => false],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('product.brand', 'Marca ficticia')
+            ->assertJsonPath('product.tax_rate_percent', 19)
+            ->assertJsonPath('product.packaging_units.1.factor', 50);
+
+        $this->assertDatabaseHas('products', [
+            'sku' => 'ENVAX-LOCAL-VASO-7OZ', 'brand' => 'Marca ficticia',
+            'low_stock_threshold' => 20,
+        ]);
+        $this->assertDatabaseHas('product_tax_rules', [
+            'organization_id' => $operator->organization_id,
+            'site_id' => $operator->current_site_id,
+            'tax_code' => 'IVA', 'tax_rate_percent' => 19, 'tax_included' => true,
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'catalog.product_profile.updated',
+            'subject_reference' => 'ENVAX-LOCAL-VASO-7OZ',
+            'user_id' => $operator->id,
+        ]);
+
+        $this->actingAs($operator)->getJson('/api/v1/warehouse/products?q=Marca%20ficticia')
+            ->assertOk()
+            ->assertJsonPath('products.0.categories.0', 'Desechables')
+            ->assertJsonPath('products.0.tax_code', 'IVA')
+            ->assertJsonPath('products.0.packaging_units.1.code', 'CJ50');
+    }
+
+    public function test_commercial_profile_rejects_packaging_without_exactly_one_base_unit(): void
+    {
+        $operator = User::where('email', 'pos-integration@envax.local')->firstOrFail();
+
+        $this->actingAs($operator)->putJson('/api/v1/warehouse/products/ENVAX-LOCAL-VASO-7OZ/commercial-profile', [
+            'brand' => null,
+            'categories' => [],
+            'tax_code' => null,
+            'tax_rate_percent' => null,
+            'tax_included' => null,
+            'low_stock_threshold' => null,
+            'packaging_units' => [
+                ['code' => 'CJ50', 'label' => 'Caja x 50', 'factor' => 50, 'barcode' => null, 'is_base' => false],
+            ],
+        ])->assertUnprocessable()->assertJsonPath('error', 'invalid_base_unit');
+    }
 }
