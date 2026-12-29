@@ -55,6 +55,26 @@ class OrderFlowTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'orders.order.captured', 'subject_type' => 'order']);
     }
 
+    public function test_browser_session_authenticates_against_api_after_real_login(): void
+    {
+        $this->post(route('login.store'), [
+            'email' => $this->operator->email,
+            'password' => 'password',
+        ])->assertRedirect();
+
+        $this->postJson(route('api.orders.store'), [
+            'customer_id' => $this->customerId,
+            'lines' => [['product_id' => $this->product->id, 'quantity' => 1, 'unit_price' => 10]],
+        ], ['Idempotency-Key' => 'order-real-session-auth'])->assertCreated();
+    }
+
+    public function test_browser_api_routes_enable_session_and_csrf_middleware(): void
+    {
+        $route = app('router')->getRoutes()->getByName('api.orders.store');
+
+        $this->assertContains('web', $route->gatherMiddleware());
+    }
+
     public function test_confirmacion_es_idempotente_y_liberacion_rechaza_sin_disponibilidad(): void
     {
         $orderId = $this->createOrder();

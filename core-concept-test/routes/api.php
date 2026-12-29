@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Route;
 | Dominio Warehouse (WMS acotado) — Clase 5
 */
 
+// Browser POS uses the existing Laravel session; retain cookie and CSRF middleware.
+Route::middleware('web')->group(function (): void {
+
 Route::prefix('v1/warehouse')->name('api.warehouse.')->middleware(['auth', 'verified'])->group(function () {
     // Todos los endpoints Warehouse derivan organización y sede del usuario autenticado.
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
@@ -52,4 +55,6 @@ Route::prefix('v1/orders')->name('api.orders.')->middleware(['auth', 'verified']
 
 Route::prefix('v1/crm')->name('api.crm.')->middleware(['auth', 'verified'])->group(function () {
     Route::get('/customers/{customerNumber}', [CustomerController::class, 'show'])->name('customers.show');
+});
+
 });
