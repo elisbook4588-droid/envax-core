@@ -69,14 +69,14 @@ class OrganizationIsolationTest extends TestCase
 
     protected function seedCoreData(): void
     {
-        EloquentOrganization::create([
+        $orgA = EloquentOrganization::create([
             'name' => 'Organización A',
             'slug' => 'org-a',
             'currency' => 'USD',
             'timezone' => 'America/Bogota',
         ]);
 
-        EloquentOrganization::create([
+        $orgB = EloquentOrganization::create([
             'name' => 'Organización B',
             'slug' => 'org-b',
             'currency' => 'USD',
@@ -91,7 +91,7 @@ class OrganizationIsolationTest extends TestCase
         ]);
 
         $role = EloquentRole::create([
-            'organization_id' => 1,
+            'organization_id' => $orgA->id,
             'name' => 'Usuario',
             'slug' => 'usuario',
             'description' => 'Rol de usuario estándar',
@@ -99,7 +99,7 @@ class OrganizationIsolationTest extends TestCase
         $role->permissions()->attach($viewPermission);
 
         $roleB = EloquentRole::create([
-            'organization_id' => 2,
+            'organization_id' => $orgB->id,
             'name' => 'Usuario B',
             'slug' => 'usuario-b',
             'description' => 'Rol de usuario de la org B',
@@ -109,13 +109,13 @@ class OrganizationIsolationTest extends TestCase
         User::factory()->create([
             'name' => 'Usuario A',
             'email' => 'usuario-a@example.com',
-            'organization_id' => 1,
+            'organization_id' => $orgA->id,
         ])->roles()->attach($role);
 
         User::factory()->create([
             'name' => 'Usuario B',
             'email' => 'usuario-b@example.com',
-            'organization_id' => 2,
+            'organization_id' => $orgB->id,
         ])->roles()->attach($roleB);
     }
 }

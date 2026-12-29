@@ -41,7 +41,7 @@ class AuthorizationTest extends TestCase
 
     protected function seedCoreData(): void
     {
-        EloquentOrganization::create([
+        $orgA = EloquentOrganization::create([
             'name' => 'Organización A',
             'slug' => 'org-a',
             'currency' => 'USD',
@@ -56,7 +56,7 @@ class AuthorizationTest extends TestCase
         ]);
 
         $roleA = EloquentRole::create([
-            'organization_id' => 1,
+            'organization_id' => $orgA->id,
             'name' => 'Usuario con permiso',
             'slug' => 'usuario-con-permiso',
             'description' => 'Rol con permiso de ver organizaciones',
@@ -66,13 +66,13 @@ class AuthorizationTest extends TestCase
         User::factory()->create([
             'name' => 'Usuario con permiso',
             'email' => 'con-permiso@example.com',
-            'organization_id' => 1,
+            'organization_id' => $orgA->id,
         ])->roles()->attach($roleA);
 
         User::factory()->create([
             'name' => 'Usuario sin permiso',
             'email' => 'sin-permiso@example.com',
-            'organization_id' => 1,
+            'organization_id' => $orgA->id,
         ]);
     }
 }

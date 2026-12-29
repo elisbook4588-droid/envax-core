@@ -30,21 +30,21 @@ No implementar picking, FEFO completo, lotes/series avanzados, compras, forecast
 
 Pruebas: conteo sin diferencia, diferencia dentro/fuera de tolerancia, doble envío, stock movido durante conteo, ubicación bloqueada y reconteo.
 
-## Fase 3 — Cash: arqueo mínimo
+## Fase 3 — Cash: arqueo mínimo — IMPLEMENTADA EN VERTICAL INICIAL
 
 Implementar apertura de sesión, movimiento de entrada/salida, conteo de cierre, diferencia, aprobación/ajuste y reversión enlazada.
 
-No implementar contabilidad general, facturación electrónica, conciliación bancaria real, pagos productivos ni reglas fiscales definitivas.
+Implementado en la vertical inicial: apertura única por sede, entradas/salidas idempotentes, conteo pendiente de revisión, aprobación condicionada por diferencia y reversión enlazada. No implementar contabilidad general, facturación electrónica, conciliación bancaria real, pagos productivos ni reglas fiscales definitivas.
 
-Pruebas: doble apertura, cierre sin conteo, diferencia con/sin autorización, duplicado offline, reversión sin editar original y sesión de otra sede.
+Pruebas cubiertas: doble apertura, diferencia con/sin autorización, revisor con permiso separado, idempotencia, reversión sin editar original y auditoría de mutaciones. La suite completa fue verificada también contra PostgreSQL 16 en Docker. Pendiente: cierre sin conteo como escenario explícito.
 
-## Fase 4 — Orders básico como composición
+## Fase 4 — Orders básico como composición — IMPLEMENTADA EN VERTICAL INICIAL
 
 Implementar captura, validación mínima, líneas con referencia Catalog, solicitud de disponibilidad, estado pendiente, liberación idempotente y referencia a pago Cash. Customers sólo como CustomerReference mínima.
 
-No implementar CRM pipeline, promociones, rutas, multi-carrier, devoluciones complejas ni catálogo de precios completo.
+Implementado en la vertical inicial: captura con snapshot de SKU, confirmación idempotente, resultado de pago opcional autorizado/rechazado, liberación con consulta de disponibilidad, cancelación antes de release, historial de estados y pantalla de composición. No implementar CRM pipeline, promociones, rutas, multi-carrier, devoluciones complejas ni catálogo de precios completo.
 
-Pruebas: SKU retirado, falta de stock, pago pendiente/rechazado, retry duplicado, cancelación antes/después de release y caída del adapter.
+Pruebas cubiertas: SKU retirado/inactivo, falta de stock, retry duplicado, pago pendiente/rechazado, cancelación previa y posterior a release, transiciones, auditoría y aislamiento de referencias CRM. Pendiente: caída del adapter.
 
 ## Orden de trabajo
 

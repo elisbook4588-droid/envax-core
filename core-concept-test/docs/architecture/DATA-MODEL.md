@@ -4,7 +4,7 @@
 
 ## Principio
 
-Cada tabla tiene un **dueño** (el dominio que puede escribirla). Otros dominios pueden **leer** por referencia de ID suelto, nunca escribir directamente. No hay foreign keys entre dominios (solo referencias por ID suelto + `organization_id`/`site_id` para aislamiento multiempresa — Matriz D-01).
+Cada tabla tiene un **dueño** (el dominio que puede escribirla). Otros dominios pueden **leer** por referencia de ID suelto, nunca escribir directamente. No hay foreign keys **entre dominios** (solo referencias por ID suelto + `organization_id`/`site_id` para aislamiento multiempresa — Matriz D-01). Sí se usan foreign keys dentro del mismo dominio cuando expresan una dependencia de integridad local; por ejemplo, `cycle_count_lines.cycle_count_id` referencia `cycle_counts`.
 
 ## Tablas por dominio
 
@@ -32,6 +32,10 @@ Cada tabla tiene un **dueño** (el dominio que puede escribirla). Otros dominios
 | `stock_movements` | Warehouse | Sí (solo lectura) | Movimiento confirmado: origen, destino, cantidad, operador, evidencia. |
 | `cycle_counts` | Warehouse | Sí (solo lectura) | Conteo cíclico: estado pending_review/approved/rejected. |
 | `cycle_count_lines` | Warehouse | Sí (solo lectura) | Líneas de conteo: cantidad contada vs. sistema, diferencia (evidencia). |
+
+`cycle_count_lines.cycle_count_id` tiene FK intra-dominio con borrado en cascada. La migración falla explícitamente si encuentra huérfanos existentes; no los elimina ni los repara de forma automática.
+
+La idempotencia usa una restricción única parcial en PostgreSQL para `(created_by, device_id, idempotency_key)` cuando las dos columnas de compatibilidad histórica no son nulas. En SQLite/MySQL se mantiene un índice único convencional, cuyo comportamiento con `NULL` permite múltiples registros históricos. Los nuevos conteos son obligatorios en aplicación y almacenan `idempotency_fingerprint`; una misma clave con huella distinta devuelve conflicto `409`. Los registros históricos sin huella no pueden reconstruirse de forma segura y no se consideran equivalentes a un payload nuevo.
 
 **Regla C-06:** solo confirmación física válida modifica saldo. Una reserva no es stock. `difference` en `cycle_count_lines` es evidencia, no ajuste automático.
 
@@ -66,6 +70,14 @@ Cada tabla tiene un **dueño** (el dominio que puede escribirla). Otros dominios
 **Regla C-10:** caja, pago, aplicación, conciliación son ciclos separados. No se puede cerrar caja dos veces. No hay `movement` genérico.
 
 ## Reglas de aislamiento
+
+### Revisión de conteos Warehouse
+
+- `POST /api/v1/warehouse/counts/{count}/approve` sólo acepta `pending_review`, usa la diferencia persistida y crea uno o más movimientos `adjustment` con `reference_type=cycle_count_approval`; la línea original queda inmutable.
+- La respuesta de aprobación expone `movement_ids` como contrato preferido, con todos los movimientos creados en orden estable. `movement_id` se conserva únicamente como alias de compatibilidad del primer movimiento. Un reintento con la misma `Idempotency-Key` devuelve exactamente la misma lista y no crea movimientos adicionales.
+- `POST /api/v1/warehouse/counts/{count}/recount` sólo acepta `pending_review` y transiciona a `recount_requested`; no crea una segunda sesión ni modifica stock.
+- Ambas acciones requieren `auth`, `verified`, membresía de organización/sede, permisos dedicados (`warehouse.counts.approve` o `warehouse.counts.recount`) e `Idempotency-Key`.
+- La decisión queda en `audit_logs`; las claves de idempotencia se almacenan en `cycle_counts`. La UI demo continúa simulando las acciones hasta conectar estos contratos API.
 
 - Toda tabla de dominio (no Core) tiene `organization_id` con índice.
 - Toda tabla de dominio (no Core) tiene `site_id` con índice.

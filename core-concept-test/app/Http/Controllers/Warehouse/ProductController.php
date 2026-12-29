@@ -7,6 +7,7 @@ use App\Domains\Warehouse\Domain\Exceptions\ProductNotFoundBySkuException;
 use App\Domains\Warehouse\Infrastructure\EloquentProduct;
 use App\Domains\Warehouse\Infrastructure\EloquentStockRepository;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Warehouse\Concerns\AuthorizesWarehouseContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -23,11 +24,17 @@ use Illuminate\Http\Request;
  */
 class ProductController extends Controller
 {
+    use AuthorizesWarehouseContext;
+
     public function store(Request $request): JsonResponse
     {
+        $this->rejectClientContext($request);
+        $context = $this->warehouseContext($request);
+        // El permiso es evaluado por User::hasPermission sobre roles y permisos
+        // Eloquent existentes; no se acepta una autoridad enviada por el cliente.
+        $this->requireWarehousePermission($request, 'warehouse.products.create');
+
         $validated = $request->validate([
-            'organization_id' => 'required|integer|min:1',
-            'site_id' => 'required|integer|min:1',
             'sku' => 'required|string|max:100',
             'name' => 'required|string|max:255',
             'external_trade_item_id' => 'nullable|string|max:100',
@@ -35,8 +42,8 @@ class ProductController extends Controller
         ]);
 
         // Evitar SKU duplicado dentro de la organización/sede
-        $exists = EloquentProduct::where('organization_id', $validated['organization_id'])
-            ->where('site_id', $validated['site_id'])
+        $exists = EloquentProduct::where('organization_id', $context['organization_id'])
+            ->where('site_id', $context['site_id'])
             ->where('sku', $validated['sku'])
             ->whereNull('deleted_at')
             ->exists();
@@ -49,8 +56,8 @@ class ProductController extends Controller
         }
 
         $product = EloquentProduct::create([
-            'organization_id' => $validated['organization_id'],
-            'site_id' => $validated['site_id'],
+            'organization_id' => $context['organization_id'],
+            'site_id' => $context['site_id'],
             'sku' => $validated['sku'],
             'name' => $validated['name'],
             'external_trade_item_id' => $validated['external_trade_item_id'] ?? null,
@@ -71,15 +78,13 @@ class ProductController extends Controller
 
     public function show(string $sku, Request $request, EloquentStockRepository $repository): JsonResponse
     {
-        $validated = $request->validate([
-            'organization_id' => 'required|integer|min:1',
-            'site_id' => 'required|integer|min:1',
-        ]);
+        $this->rejectClientContext($request);
+        $context = $this->warehouseContext($request);
 
         try {
             $product = $repository->findProductBySku(
-                $validated['organization_id'],
-                $validated['site_id'],
+                $context['organization_id'],
+                $context['site_id'],
                 $sku,
             );
 
@@ -103,14 +108,15 @@ class ProductController extends Controller
 
     public function balance(int $product, Request $request, GetStockBalance $useCase): JsonResponse
     {
+        $this->rejectClientContext($request);
+        $context = $this->warehouseContext($request);
+
         $validated = $request->validate([
-            'organization_id' => 'required|integer|min:1',
-            'site_id' => 'required|integer|min:1',
             'location' => 'nullable|string',
             'lot_serial' => 'nullable|string',
         ]);
 
-        $result = $useCase->execute(array_merge($validated, [
+        $result = $useCase->execute(array_merge($validated, $context, [
             'product_id' => $product,
         ]));
 

@@ -146,9 +146,40 @@ class EloquentStockRepository
             'site_id' => $count->siteId,
             'status' => $count->status,
             'created_by' => $count->createdBy,
+            'device_id' => $count->deviceId,
+            'idempotency_key' => $count->idempotencyKey,
+            'idempotency_fingerprint' => $count->idempotencyFingerprint,
         ]);
 
         return (int) $record->id;
+    }
+
+    public function findCycleCountByIdempotency(int $createdBy, string $deviceId, string $idempotencyKey): ?EloquentCycleCount
+    {
+        return EloquentCycleCount::where('created_by', $createdBy)
+            ->where('device_id', $deviceId)
+            ->where('idempotency_key', $idempotencyKey)
+            ->lockForUpdate()
+            ->first();
+    }
+
+    public function getQuantitySnapshot(
+        int $organizationId,
+        int $siteId,
+        int $productId,
+        string $location,
+        ?string $lotSerial = null,
+    ): float {
+        $query = EloquentStockBalance::where('organization_id', $organizationId)
+            ->where('site_id', $siteId)
+            ->where('product_id', $productId)
+            ->where('location', $location);
+
+        $lotSerial === null
+            ? $query->whereNull('lot_serial')
+            : $query->where('lot_serial', $lotSerial);
+
+        return (float) ($query->lockForUpdate()->value('quantity_on_hand') ?? 0);
     }
 
     /**
@@ -184,6 +215,94 @@ class EloquentStockRepository
             ->where('status', 'pending_review')
             ->orderBy('created_at', 'desc')
             ->get();
+    }
+
+    public function findCycleCountForUpdate(int $organizationId, int $siteId, int $countId): ?EloquentCycleCount
+    {
+        return EloquentCycleCount::where('id', $countId)
+            ->where('organization_id', $organizationId)
+            ->where('site_id', $siteId)
+            ->lockForUpdate()
+            ->first();
+    }
+
+    public function cycleCountLines(int $countId, int $organizationId, int $siteId): Collection
+    {
+        return EloquentCycleCountLine::where('cycle_count_id', $countId)
+            ->where('organization_id', $organizationId)
+            ->where('site_id', $siteId)
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Devuelve todos los ajustes materializados por la aprobación, en orden estable.
+     * Un conteo puede tener más de una línea con diferencia.
+     */
+    public function findCycleCountAdjustments(int $organizationId, int $siteId, int $countId): Collection
+    {
+        return EloquentStockMovement::where('organization_id', $organizationId)
+            ->where('site_id', $siteId)
+            ->where('reference_type', 'cycle_count_approval')
+            ->where('reference_document', (string) $countId)
+            ->orderBy('id')
+            ->get();
+    }
+
+    public function markCycleCountReviewed(int $countId, string $status, int $reviewerId, \DateTimeInterface $reviewedAt, string $idempotencyKey): void
+    {
+        EloquentCycleCount::whereKey($countId)->update([
+            'status' => $status,
+            'reviewed_by' => $reviewerId,
+            'reviewed_at' => $reviewedAt,
+            'approval_idempotency_key' => $idempotencyKey,
+        ]);
+    }
+
+    public function markCycleCountRecountRequested(int $countId, int $reviewerId, \DateTimeInterface $reviewedAt, string $idempotencyKey): void
+    {
+        EloquentCycleCount::whereKey($countId)->update([
+            'status' => 'recount_requested',
+            'reviewed_by' => $reviewerId,
+            'reviewed_at' => $reviewedAt,
+            'recount_idempotency_key' => $idempotencyKey,
+        ]);
+    }
+
+    /**
+     * Materializa un ajuste y su nuevo saldo dentro de la transacción del caso de uso.
+     * La línea de conteo queda inmutable y sólo se registra la referencia al conteo.
+     */
+    public function recordAdjustmentAndUpdateBalance(StockMovement $movement): int
+    {
+        $this->findProduct($movement->organizationId, $movement->siteId, $movement->productId);
+        $location = $movement->quantity < 0 ? ($movement->fromLocation ?? 'DEFAULT') : ($movement->toLocation ?? 'DEFAULT');
+        $query = EloquentStockBalance::where('organization_id', $movement->organizationId)
+            ->where('site_id', $movement->siteId)
+            ->where('product_id', $movement->productId)
+            ->where('location', $location);
+        $movement->lotSerial === null ? $query->whereNull('lot_serial') : $query->where('lot_serial', $movement->lotSerial);
+        $balance = $query->lockForUpdate()->first();
+        if (! $balance) {
+            $balance = EloquentStockBalance::create([
+                'organization_id' => $movement->organizationId,
+                'site_id' => $movement->siteId,
+                'product_id' => $movement->productId,
+                'location' => $location,
+                'lot_serial' => $movement->lotSerial,
+                'quantity_on_hand' => 0,
+                'quantity_reserved' => 0,
+                'quantity_blocked' => 0,
+                'quantity_in_quarantine' => 0,
+            ]);
+        }
+        $newQuantity = (float) $balance->quantity_on_hand + $movement->quantity;
+        if ($newQuantity < 0) {
+            throw new \RuntimeException('El ajuste no puede dejar stock negativo.');
+        }
+        $balance->update(['quantity_on_hand' => $newQuantity]);
+
+        return $this->recordMovement($movement);
     }
 
     /**

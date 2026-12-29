@@ -18,9 +18,14 @@ use Illuminate\Support\Carbon;
  * @property int $site_id
  * @property string $status
  * @property int $created_by
+ * @property string $device_id
+ * @property string $idempotency_key
+ * @property string|null $idempotency_fingerprint
  * @property int|null $reviewed_by
  * @property Carbon|null $reviewed_at
  * @property string|null $review_notes
+ * @property string|null $approval_idempotency_key
+ * @property string|null $recount_idempotency_key
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -33,9 +38,14 @@ class EloquentCycleCount extends Model
         'site_id',
         'status',
         'created_by',
+        'device_id',
+        'idempotency_key',
+        'idempotency_fingerprint',
         'reviewed_by',
         'reviewed_at',
         'review_notes',
+        'approval_idempotency_key',
+        'recount_idempotency_key',
     ];
 
     protected $casts = [
@@ -55,6 +65,9 @@ class EloquentCycleCount extends Model
             siteId: $this->site_id,
             status: $this->status,
             createdBy: $this->created_by,
+            deviceId: $this->device_id,
+            idempotencyKey: $this->idempotency_key,
+            idempotencyFingerprint: $this->idempotency_fingerprint,
             reviewedBy: $this->reviewed_by,
             reviewedAt: $this->reviewed_at,
             reviewNotes: $this->review_notes,

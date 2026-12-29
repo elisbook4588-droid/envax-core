@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Warehouse;
 
 use App\Domains\Warehouse\Application\RegisterStockMovement;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Warehouse\Concerns\AuthorizesWarehouseContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -17,15 +18,20 @@ use Illuminate\Http\Request;
  */
 class StockMovementController extends Controller
 {
+    use AuthorizesWarehouseContext;
+
     public function store(Request $request, RegisterStockMovement $useCase): JsonResponse
     {
+        // No existe todavía un permiso Warehouse específico para movimientos en
+        // el starter. El mínimo seguro vigente es auth+verified+membresía activa
+        // de organización/sede; el operador se deriva del usuario autenticado.
+        $this->rejectClientContext($request);
+        $context = $this->warehouseContext($request);
+
         $validated = $request->validate([
-            'organization_id' => 'required|integer|min:1',
-            'site_id' => 'required|integer|min:1',
             'product_id' => 'required|integer|min:1',
             'movement_type' => 'required|in:receipt,issue,transfer,adjustment,count',
             'quantity' => 'required|numeric',
-            'operator_id' => 'required|integer|min:1',
             'from_location' => 'nullable|string',
             'to_location' => 'nullable|string',
             'lot_serial' => 'nullable|string',
@@ -35,7 +41,9 @@ class StockMovementController extends Controller
             'confirmed_at' => 'nullable|date',
         ]);
 
-        $result = $useCase->execute($validated);
+        $result = $useCase->execute(array_merge($validated, $context, [
+            'operator_id' => $context['user_id'],
+        ]));
 
         if (! $result['success']) {
             return response()->json([

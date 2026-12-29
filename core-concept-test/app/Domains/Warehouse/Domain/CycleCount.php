@@ -17,8 +17,11 @@ class CycleCount
         public readonly ?int $id,
         public readonly int $organizationId,
         public readonly int $siteId,
-        public readonly string $status, // pending_review, approved, rejected
+        public readonly string $status, // pending_review, recount_requested, approved, rejected
         public readonly int $createdBy,
+        public readonly string $deviceId = '',
+        public readonly string $idempotencyKey = '',
+        public readonly ?string $idempotencyFingerprint = null,
         public readonly ?int $reviewedBy = null,
         public readonly ?\DateTimeInterface $reviewedAt = null,
         public readonly ?string $reviewNotes = null,

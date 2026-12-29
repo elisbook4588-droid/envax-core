@@ -3,6 +3,9 @@
 use App\Http\Controllers\Warehouse\CycleCountController;
 use App\Http\Controllers\Warehouse\ProductController;
 use App\Http\Controllers\Warehouse\StockMovementController;
+use App\Http\Controllers\Cash\CashSessionController;
+use App\Http\Controllers\Orders\OrderController;
+use App\Http\Controllers\Crm\CustomerController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -17,18 +20,36 @@ use Illuminate\Support\Facades\Route;
 | Dominio Warehouse (WMS acotado) — Clase 5
 */
 
-Route::prefix('api/v1/warehouse')->name('api.warehouse.')->group(function () {
-    // Productos (SKU físico de WMS)
+Route::prefix('v1/warehouse')->name('api.warehouse.')->middleware(['auth', 'verified'])->group(function () {
+    // Todos los endpoints Warehouse derivan organización y sede del usuario autenticado.
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::get('/products/{sku}', [ProductController::class, 'show'])->name('products.show');
-
-    // Saldo de stock
     Route::get('/products/{product}/balance', [ProductController::class, 'balance'])->name('products.balance');
-
-    // Movimientos de stock confirmados
     Route::post('/movements', [StockMovementController::class, 'store'])->name('movements.store');
 
-    // Conteos cíclicos
+    // Conteos cíclicos: el contexto se deriva del usuario autenticado.
     Route::post('/counts', [CycleCountController::class, 'store'])->name('counts.store');
     Route::get('/counts/pending', [CycleCountController::class, 'pending'])->name('counts.pending');
+    Route::post('/counts/{count}/approve', [CycleCountController::class, 'approve'])->whereNumber('count')->name('counts.approve');
+    Route::post('/counts/{count}/recount', [CycleCountController::class, 'recount'])->whereNumber('count')->name('counts.recount');
+});
+
+Route::prefix('v1/cash')->name('api.cash.')->middleware(['auth', 'verified'])->group(function () {
+    Route::post('/sessions/open', [CashSessionController::class, 'open'])->name('sessions.open');
+    Route::post('/sessions/{session}/movements', [CashSessionController::class, 'movement'])->whereNumber('session')->name('sessions.movements.store');
+    Route::post('/movements/{movement}/reverse', [CashSessionController::class, 'reverseMovement'])->whereNumber('movement')->name('movements.reverse');
+    Route::post('/sessions/{session}/count', [CashSessionController::class, 'count'])->whereNumber('session')->name('sessions.counts.store');
+    Route::post('/counts/{count}/approve', [CashSessionController::class, 'approve'])->whereNumber('count')->name('counts.approve');
+});
+
+Route::prefix('v1/orders')->name('api.orders.')->middleware(['auth', 'verified'])->group(function () {
+    Route::post('/', [OrderController::class, 'store'])->name('store');
+    Route::post('/{order}/confirm', [OrderController::class, 'confirm'])->whereNumber('order')->name('confirm');
+    Route::post('/{order}/release', [OrderController::class, 'release'])->whereNumber('order')->name('release');
+    Route::post('/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order')->name('cancel');
+    Route::post('/{order}/payment-result', [OrderController::class, 'paymentResult'])->whereNumber('order')->name('payment-result');
+});
+
+Route::prefix('v1/crm')->name('api.crm.')->middleware(['auth', 'verified'])->group(function () {
+    Route::get('/customers/{customerNumber}', [CustomerController::class, 'show'])->name('customers.show');
 });
