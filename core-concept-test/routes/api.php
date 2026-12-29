@@ -4,6 +4,7 @@ use App\Http\Controllers\Warehouse\CycleCountController;
 use App\Http\Controllers\Warehouse\ProductController;
 use App\Http\Controllers\Warehouse\StockMovementController;
 use App\Http\Controllers\Cash\CashSessionController;
+use App\Http\Controllers\Cash\CashExpenseController;
 use App\Http\Controllers\Orders\OrderController;
 use App\Http\Controllers\Crm\CustomerController;
 use App\Http\Controllers\Core\ApiSessionController;
@@ -59,6 +60,8 @@ Route::prefix('v1/cash')->name('api.cash.')->middleware(['auth', 'verified'])->g
     Route::post('/movements/{movement}/reverse', [CashSessionController::class, 'reverseMovement'])->whereNumber('movement')->name('movements.reverse');
     Route::post('/sessions/{session}/count', [CashSessionController::class, 'count'])->whereNumber('session')->name('sessions.counts.store');
     Route::post('/counts/{count}/approve', [CashSessionController::class, 'approve'])->whereNumber('count')->name('counts.approve');
+    Route::post('/sessions/{session}/expenses', [CashExpenseController::class, 'store'])->whereNumber('session')->name('expenses.store');
+    Route::post('/expenses/{expense}/approve', [CashExpenseController::class, 'approve'])->whereNumber('expense')->name('expenses.approve');
 });
 
 Route::prefix('v1/orders')->name('api.orders.')->middleware(['auth', 'verified'])->group(function () {
