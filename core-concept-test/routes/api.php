@@ -9,6 +9,7 @@ use App\Http\Controllers\Crm\CustomerController;
 use App\Http\Controllers\Core\ApiSessionController;
 use App\Http\Controllers\Sales\SaleController;
 use App\Http\Controllers\Pricing\ProductPriceQuoteController;
+use App\Http\Controllers\Purchases\PurchaseController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -66,6 +67,11 @@ Route::prefix('v1/orders')->name('api.orders.')->middleware(['auth', 'verified']
     Route::post('/{order}/release', [OrderController::class, 'release'])->whereNumber('order')->name('release');
     Route::post('/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order')->name('cancel');
     Route::post('/{order}/payment-result', [OrderController::class, 'paymentResult'])->whereNumber('order')->name('payment-result');
+});
+
+Route::prefix('v1/purchases')->name('api.purchases.')->middleware(['auth', 'verified'])->group(function () {
+    Route::post('/', [PurchaseController::class, 'store'])->name('store');
+    Route::post('/{purchase}/receive', [PurchaseController::class, 'receive'])->whereNumber('purchase')->name('receive');
 });
 
 Route::prefix('v1/crm')->name('api.crm.')->middleware(['auth', 'verified'])->group(function () {
