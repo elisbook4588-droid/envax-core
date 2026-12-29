@@ -1,7 +1,7 @@
 # ENVAX OS — estado de infraestructura local y servicios existentes
 
-**Revisión:** 2026-12-28 (hora local Colombia)  
-**Entorno:** `D:\ENVAX-OS\ENVAX-CORE-WORKTREE`, rama `integration/envax-pos-v1-worktree`  
+**Revisión:** 2026-12-28 (hora local Colombia)
+**Entorno:** `D:\ENVAX-OS\ENVAX-CORE-WORKTREE`, rama `integration/envax-pos-v1-worktree`
 **Alcance:** comprobaciones de solo lectura en servicios remotos; configuración local limitada al entorno de integración. Sin cambios de esquema/datos cloud, despliegues, DNS, secretos remotos ni servicios facturables.
 
 ## Matriz
