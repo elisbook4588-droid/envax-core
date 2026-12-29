@@ -80,6 +80,17 @@ export default function Dashboard({ pendingInvitations = [] }: Props) {
                                 className="border-slate-200 bg-white text-[#102d58] hover:bg-slate-50"
                                 onClick={() => {
                                     const currentTeam = page.props.currentTeam;
+                                    if (currentTeam) router.visit(`/${currentTeam.slug}/products`);
+                                }}
+                            >
+                                <Boxes className="size-4 text-[#075fe4]" />
+                                Productos
+                            </Button>
+                            <Button
+                                variant="outline"
+                                className="border-slate-200 bg-white text-[#102d58] hover:bg-slate-50"
+                                onClick={() => {
+                                    const currentTeam = page.props.currentTeam;
                                     if (currentTeam) {
                                         router.visit(`/${currentTeam.slug}/cash`);
                                     }

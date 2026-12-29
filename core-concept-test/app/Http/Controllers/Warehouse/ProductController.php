@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Warehouse\Concerns\AuthorizesWarehouseContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Controlador de productos de Warehouse.
@@ -25,6 +26,50 @@ use Illuminate\Http\Request;
 class ProductController extends Controller
 {
     use AuthorizesWarehouseContext;
+
+    public function index(Request $request): JsonResponse
+    {
+        $this->rejectClientContext($request);
+        $context = $this->warehouseContext($request);
+        $query = trim((string) $request->query('q', ''));
+
+        $products = EloquentProduct::query()
+            ->where('organization_id', $context['organization_id'])
+            ->where('site_id', $context['site_id'])
+            ->where('is_active', true)
+            ->when($query !== '', function ($builder) use ($query): void {
+                $pattern = '%'.mb_strtolower($query).'%';
+                $builder->where(fn ($match) => $match
+                    ->whereRaw('LOWER(sku) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(name) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(external_trade_item_id) LIKE ?', [$pattern]));
+            })
+            ->orderBy('name')->limit(100)->get();
+
+        $items = $products->map(function (EloquentProduct $product) use ($context): array {
+            $stock = DB::table('stock_balances')->where('organization_id', $context['organization_id'])
+                ->where('site_id', $context['site_id'])->where('product_id', $product->id)
+                ->selectRaw('COALESCE(SUM(quantity_on_hand), 0) as on_hand, COALESCE(SUM(quantity_available), 0) as available')->first();
+            $prices = DB::table('product_price_tiers')->where('organization_id', $context['organization_id'])
+                ->where('site_id', $context['site_id'])->where('product_id', $product->id)
+                ->where('is_active', true)->where(fn ($q) => $q->whereNull('active_from')->orWhere('active_from', '<=', now()))
+                ->where(fn ($q) => $q->whereNull('active_until')->orWhere('active_until', '>', now()))
+                ->orderBy('currency')->orderBy('minimum_quantity')->get(['minimum_quantity', 'unit_price', 'currency']);
+
+            return [
+                'id' => $product->id, 'sku' => $product->sku, 'name' => $product->name,
+                'barcode' => $product->external_trade_item_id, 'unit' => $product->uom,
+                'active' => $product->is_active, 'reference_cost' => (float) $product->cost,
+                'stock_on_hand' => (float) $stock->on_hand, 'stock_available' => (float) $stock->available,
+                'prices' => $prices->map(fn ($price) => [
+                    'minimum_quantity' => (float) $price->minimum_quantity,
+                    'unit_price' => (float) $price->unit_price, 'currency' => $price->currency,
+                ])->values(),
+            ];
+        })->values();
+
+        return response()->json(['success' => true, 'products' => $items]);
+    }
 
     public function store(Request $request): JsonResponse
     {

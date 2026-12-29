@@ -37,6 +37,7 @@ class EloquentStockBalance extends Model
         'lot_serial',
         'quantity_on_hand',
         'quantity_reserved',
+        'quantity_available',
         'quantity_blocked',
         'quantity_in_quarantine',
     ];
@@ -44,6 +45,7 @@ class EloquentStockBalance extends Model
     protected $casts = [
         'quantity_on_hand' => 'decimal:4',
         'quantity_reserved' => 'decimal:4',
+        'quantity_available' => 'decimal:4',
         'quantity_blocked' => 'decimal:4',
         'quantity_in_quarantine' => 'decimal:4',
     ];

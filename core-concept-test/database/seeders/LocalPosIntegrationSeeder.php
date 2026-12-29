@@ -142,7 +142,7 @@ class LocalPosIntegrationSeeder extends Seeder
             );
             EloquentStockBalance::firstOrCreate(
                 ['organization_id' => $organization->id, 'site_id' => $site->id, 'product_id' => $product->id, 'location' => 'DEFAULT', 'lot_serial' => null],
-                ['quantity_on_hand' => 25, 'quantity_reserved' => 0, 'quantity_blocked' => 0, 'quantity_in_quarantine' => 0],
+                ['quantity_on_hand' => 25, 'quantity_reserved' => 0, 'quantity_available' => 25, 'quantity_blocked' => 0, 'quantity_in_quarantine' => 0],
             );
             DB::table('product_price_tiers')->insertOrIgnore([
                 'organization_id' => $organization->id, 'site_id' => $site->id, 'product_id' => $product->id,

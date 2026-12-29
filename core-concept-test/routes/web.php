@@ -14,6 +14,7 @@ Route::prefix('{current_team}')
     ->group(function () {
         Route::get('dashboard', DashboardController::class)->name('dashboard');
         Route::get('cash', fn () => Inertia::render('cash/index'))->name('cash.index');
+        Route::get('products', fn () => Inertia::render('products/index'))->name('products.index');
     });
 
 Route::middleware(['auth'])->group(function () {

@@ -44,6 +44,7 @@ Route::prefix('v1/warehouse')->name('api.warehouse.')->middleware(['auth', 'veri
     // Todos los endpoints Warehouse derivan organización y sede del usuario autenticado.
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::get('/products/{sku}', [ProductController::class, 'show'])->name('products.show');
+    Route::get('/products', [ProductController::class, 'index'])->name('products.index');
     Route::get('/products/{product}/balance', [ProductController::class, 'balance'])->name('products.balance');
     Route::post('/movements', [StockMovementController::class, 'store'])->name('movements.store');
 
