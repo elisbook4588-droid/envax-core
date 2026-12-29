@@ -9,14 +9,15 @@
 | Área | Estado | Evidencia / límite |
 |---|---|---|
 | Laravel Core | CONFIGURADO | Laravel 13 en `core-concept-test`; suite PHP usa SQLite en memoria. |
-| PostgreSQL Compose | CONFIGURADO | Servicio `postgres:16-alpine`; conexión de host limitada a `127.0.0.1`; nombre/usuario/clave se parametrizan desde `.env`. |
+| PostgreSQL Compose | PROBADO | Servicio `postgres:16-alpine`, proyecto Compose `envax-pos-v1-local`, puerto host `127.0.0.1:55432` y volumen nuevo `envax-pos-v1-local-postgres-20261228`. `pg_isready` pasó; 35 migraciones aplicadas y persistieron tras reiniciar el contenedor. |
 | `.env` local | CONFIGURADO | Creado desde `.env.example` con `APP_KEY` y contraseña DB aleatorias locales. Está ignorado por Git; no copiar secretos a informes ni repositorios. |
-| Sintaxis Compose | PROBADO | `docker compose config -q` terminó correctamente, sin imprimir variables secretas. Esto valida configuración, no arranque ni conectividad. |
-| Docker daemon | PENDIENTE / BLOQUEADO | Se intentó iniciar Docker Desktop en segundo plano; `docker info` sigue sin conectar a `dockerDesktopLinuxEngine`. WSL status fue denegado en este contexto de ejecución. No se creó contenedor ni volumen. |
-| PostgreSQL Windows existente | NO USADO | El servicio `postgresql-x64-17` figura `Running`; no se inspeccionaron bases ni se conectó Laravel para evitar tocar un datastore local preexistente de dueño/uso no verificado. |
-| Driver PostgreSQL de PHP host | PENDIENTE / BLOQUEADO | PHP local muestra `PDO`, `pdo_mysql`, `pdo_sqlite`; no tiene `pdo_pgsql` ni DLL disponible en el directorio de extensiones inspeccionado. Laravel host no puede hablar con PostgreSQL hasta habilitar el driver o usar runtime PHP en contenedor. |
-| Migraciones contra PostgreSQL | PENDIENTE | No se ejecutaron: el servicio no está disponible y no se debe confundir SQLite de pruebas con PostgreSQL. |
-| POS ↔ API real | PENDIENTE | POS RC050 conserva `localStorage`; no se configuró ni probó un cliente autenticado contra Core. |
+| Sintaxis Compose | PROBADO | `docker compose config -q` terminó correctamente, sin imprimir variables secretas. |
+| Docker daemon | PROBADO | Docker Engine 29.8.0 quedó arriba. Se verificaron nombres de contenedores existentes y no se tocaron. |
+| PostgreSQL Windows existente | NO USADO | `postgresql-x64-17` figura `Running`; sus bases no se inspeccionaron y Laravel no se conectó a ese servicio. |
+| Driver PostgreSQL de PHP host | PENDIENTE | PHP local aún no tiene `pdo_pgsql`. El driver se instaló solo en contenedores PHP efímeros para migrar y correr pruebas; el runtime de desarrollo persistente falta definir. |
+| Migraciones contra PostgreSQL | PROBADO | 35 migraciones aplicadas en `envax_local`; la DB separada `envax_local_test` fue migrada por PHPUnit. Ambas viven dentro del volumen nuevo. |
+| API autenticada y sesión de navegador | PROBADO PARCIAL | Las rutas API usan middleware `web` más `auth`/`verified`; tests de login + endpoint y middleware pasan en PostgreSQL. Aún no se verificó con navegador/HTTP real ni la política CSRF fuera del test harness. |
+| POS ↔ API real | PENDIENTE | POS RC050 sigue con `localStorage`; no hay cliente servidor integrado. Faltan mapas estables de SKU/cliente y el contrato de checkout/venta para no enviar IDs locales como si fueran IDs Core. |
 | IndexedDB / sincronización | PENDIENTE | El POS actual tiene persistencia local documentada como prototipo; no hay prueba de sync multi-dispositivo. |
 | Laravel Queue / Redis / scheduler | NO NECESARIO ahora | No se incorporan por anticipado: no se identificó una carga async de POS que los requiera para el primer loop local. |
 | Filament | NO CONFIGURADO | No se agregó; el panel interno no es requisito para probar checkout/API y sumaría dependencia antes de fijar contratos. |
@@ -35,15 +36,17 @@
 
 ## Próximas acciones locales
 
-1. Iniciar Docker Desktop de forma manual y confirmar que el daemon esté disponible.
-2. Instalar/habilitar `pdo_pgsql` para PHP de host **o** acordar/crear imagen PHP de desarrollo con la extensión; no correr migraciones hasta que la conexión vaya a la DB local aislada.
-3. Arrancar PostgreSQL local, verificar health y persistencia de una DB vacía y ejecutar migraciones del worktree.
-4. Probar API autenticada/tenant contra esa DB; después implementar el adaptador POS y pruebas E2E. No enlazar servicios cloud en ese paso.
+1. Definir runtime PHP persistente con `pdo_pgsql` (el PHP de host sigue sin driver; las comprobaciones actuales usan contenedores PHP efímeros).
+2. Probar login/API con navegador y cookies CSRF reales contra Laravel local.
+3. Acordar y codificar identificadores compartidos SKU/cliente y el contrato de checkout; recién después integrar mutaciones POS al Core.
+4. Implementar el adaptador POS, operación offline idempotente y pruebas E2E local↔API↔PostgreSQL. No enlazar servicios cloud en esa fase.
 
 ## Comandos/evidencias
 
 - `docker compose config -q` → configuración válida.
-- `docker info --format '{{.ServerVersion}}'` → daemon no disponible, pipe `dockerDesktopLinuxEngine` ausente incluso tras intentar iniciar Docker Desktop.
+- `docker info --format '{{.ServerVersion}}'` → `29.8.0`.
+- `docker compose -p envax-pos-v1-local exec postgres pg_isready` → acepta conexiones; reinicio del contenedor conservó 35 migraciones.
+- `./vendor/bin/phpunit -c phpunit.postgres.xml` en PHP 8.4.27 + `pdo_pgsql` efímero → **140 tests, 516 assertions, 2 skipped, exit 0**.
 - `Get-Service postgresql-x64-17` → `Running`; servicio existente se dejó intacto y sin conexiones.
 - `php -m` → `PDO`, `pdo_mysql`, `pdo_sqlite`; `pdo_pgsql` ausente.
 - `supabase_list_projects` (ambas cuentas) → activo/inactivo confirmados.
