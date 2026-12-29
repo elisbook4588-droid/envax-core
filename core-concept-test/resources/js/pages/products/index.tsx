@@ -2,6 +2,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Barcode, Box, LoaderCircle, PackageSearch, Plus, Save, Search, Trash2, Warehouse } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { ModuleStatusBadge } from '@/components/module-status';
 import { Button } from '@/components/ui/button';
 
 type Price = { minimum_quantity: number; unit_price: number; currency: string };
@@ -115,7 +116,7 @@ export default function ProductsIndex() {
                     <Button variant="ghost" className="-ml-3 text-[#075fe4]" onClick={() => currentTeam && router.visit(`/${currentTeam.slug}/dashboard`)}><ArrowLeft className="size-4" /> Volver al resumen</Button>
                     <Badge className="border-0 bg-blue-50 text-[#075fe4] hover:bg-blue-50"><PackageSearch className="mr-1 size-3.5" /> Maestro comercial</Badge>
                 </div>
-                <header><p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#075fe4]">Warehouse + Pricing</p><h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Productos</h1><p className="mt-1 text-sm text-slate-500">Identidad, empaque, impuesto y reposición del SKU seleccionado.</p></header>
+                <header><div className="flex flex-wrap items-center gap-3"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Productos</h1><ModuleStatusBadge status="FUNCIONAL" /></div><p className="mt-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#075fe4]">Warehouse + Pricing</p><p className="mt-1 text-sm text-slate-500">Identidad, empaque, impuesto y reposición del SKU seleccionado.</p></header>
                 {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{notice}</p>}
                 {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
                 <div className="grid gap-5 lg:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.6fr)]">

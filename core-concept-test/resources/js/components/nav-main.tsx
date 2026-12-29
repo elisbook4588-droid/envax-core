@@ -11,12 +11,12 @@ import type { NavItem } from '@/types';
 
 export function NavMain({ items }: { items: NavItem[] }) {
     const { isCurrentUrl } = useCurrentUrl();
+    const groups = [...new Set(items.map((item) => item.group ?? 'General'))];
 
-    return (
-        <SidebarGroup className="px-2 py-0">
-            <SidebarGroupLabel>Platform</SidebarGroupLabel>
+    return <>{groups.map((group) => <SidebarGroup key={group} className="px-2 py-0">
+            <SidebarGroupLabel>{group}</SidebarGroupLabel>
             <SidebarMenu>
-                {items.map((item) => (
+                {items.filter((item) => (item.group ?? 'General') === group).map((item) => (
                     <SidebarMenuItem key={item.title}>
                         <SidebarMenuButton
                             asChild
@@ -31,6 +31,5 @@ export function NavMain({ items }: { items: NavItem[] }) {
                     </SidebarMenuItem>
                 ))}
             </SidebarMenu>
-        </SidebarGroup>
-    );
+        </SidebarGroup>)}</>;
 }

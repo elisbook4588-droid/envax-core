@@ -4,6 +4,7 @@ namespace Tests\Feature\Sales;
 
 use App\Domains\Cashier\Infrastructure\EloquentCashSession;
 use App\Domains\Warehouse\Infrastructure\EloquentProduct;
+use App\Domains\Warehouse\Infrastructure\EloquentStockBalance;
 use App\Models\User;
 use Database\Seeders\LocalPosIntegrationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -78,6 +79,54 @@ class SaleCheckoutTest extends TestCase
         $this->assertDatabaseCount('stock_movements', 1);
         $this->assertDatabaseCount('cash_movements', 1);
         $this->assertDatabaseHas('cash_sessions', ['id' => $session->id, 'expected_amount' => 59000]);
+    }
+
+    public function test_sale_persists_multiple_cart_products_and_updates_each_stock_balance(): void
+    {
+        $originalEnvironment = config('app.env');
+        config(['app.env' => 'local']);
+        putenv('ENVAX_LOCAL_POS_PASSWORD=local-only-test-password');
+        app(LocalPosIntegrationSeeder::class)->run();
+        config(['app.env' => $originalEnvironment]);
+
+        $operator = User::where('email', 'pos-integration@envax.local')->firstOrFail();
+        $firstProduct = EloquentProduct::where('sku', 'ENVAX-LOCAL-VASO-7OZ')->firstOrFail();
+        $secondProduct = EloquentProduct::firstOrCreate(
+            ['organization_id' => $operator->organization_id, 'site_id' => $operator->current_site_id, 'sku' => 'ENVAX-LOCAL-SERVILLETA'],
+            ['name' => 'Servilleta local de prueba (FICTICIA)', 'uom' => 'UN', 'is_active' => true],
+        );
+        $secondBalance = EloquentStockBalance::firstOrCreate(
+            ['organization_id' => $operator->organization_id, 'site_id' => $operator->current_site_id, 'product_id' => $secondProduct->id, 'location' => 'DEFAULT', 'lot_serial' => null],
+            ['quantity_on_hand' => 40, 'quantity_reserved' => 0, 'quantity_available' => 40, 'quantity_blocked' => 0, 'quantity_in_quarantine' => 0],
+        );
+        DB::table('product_price_tiers')->insertOrIgnore([
+            'organization_id' => $operator->organization_id, 'site_id' => $operator->current_site_id, 'product_id' => $secondProduct->id,
+            'minimum_quantity' => 1, 'unit_price' => 2900, 'currency' => 'COP', 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $customerId = (int) DB::table('customers')->where('customer_number', 'ENVAX-LOCAL-001')->value('id');
+        $session = EloquentCashSession::create([
+            'organization_id' => $operator->organization_id, 'site_id' => $operator->current_site_id,
+            'user_id' => $operator->id, 'status' => 'open', 'opening_amount' => 50000, 'expected_amount' => 50000,
+            'opened_at' => now(), 'idempotency_key' => 'test-open-multi-product-sale',
+            'idempotency_fingerprint' => hash('sha256', 'test-open-multi-product-sale'),
+        ]);
+
+        $response = $this->actingAs($operator)->postJson('/api/v1/sales', [
+            'cash_session_id' => $session->id, 'customer_id' => $customerId, 'currency' => 'COP',
+            'lines' => [['product_id' => $firstProduct->id, 'quantity' => 2], ['product_id' => $secondProduct->id, 'quantity' => 3]],
+            'payments' => [['method' => 'cash', 'amount' => 17700]],
+        ], ['Idempotency-Key' => 'pos-sale-multiple-cart-lines']);
+
+        $response->assertCreated()->assertJson(['total_amount' => 17700, 'status' => 'completed']);
+        $saleId = (int) $response->json('sale_id');
+        $this->assertDatabaseCount('sale_lines', 2);
+        $this->assertDatabaseHas('sale_lines', ['sale_id' => $saleId, 'product_id' => $firstProduct->id, 'quantity' => 2]);
+        $this->assertDatabaseHas('sale_lines', ['sale_id' => $saleId, 'product_id' => $secondProduct->id, 'quantity' => 3]);
+        $this->assertDatabaseHas('stock_balances', ['product_id' => $firstProduct->id, 'quantity_on_hand' => 23]);
+        $this->assertDatabaseHas('stock_balances', ['id' => $secondBalance->id, 'quantity_on_hand' => 37]);
+        $this->assertDatabaseHas('cash_sessions', ['id' => $session->id, 'expected_amount' => 67700]);
+        $this->actingAs($operator)->getJson("/api/v1/sales/{$saleId}/receipt")
+            ->assertOk()->assertJsonCount(2, 'receipt.lines')->assertJsonPath('receipt.total_amount', 17700);
     }
 
     public function test_sale_applies_pricing_tax_and_receipt_keeps_the_tax_snapshot(): void

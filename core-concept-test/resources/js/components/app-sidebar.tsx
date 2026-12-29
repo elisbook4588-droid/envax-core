@@ -1,85 +1,23 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Banknote, BookOpen, FolderGit2, LayoutGrid } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
-import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import { TeamSwitcher } from '@/components/team-switcher';
-import {
-    Sidebar,
-    SidebarContent,
-    SidebarFooter,
-    SidebarHeader,
-    SidebarMenu,
-    SidebarMenuButton,
-    SidebarMenuItem,
-} from '@/components/ui/sidebar';
-import { dashboard } from '@/routes';
-import type { NavItem } from '@/types';
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { visibleModulesFor } from '@/lib/envax-modules';
 
 export function AppSidebar() {
-    const page = usePage();
-    const dashboardUrl = page.props.currentTeam
-        ? dashboard(page.props.currentTeam.slug)
-        : '/';
+    const { currentTeam, envaxPermissions = [] } = usePage().props;
+    const base = currentTeam ? `/${currentTeam.slug}` : '';
+    const visibleModules = visibleModulesFor(envaxPermissions, currentTeam?.role);
+    const items = visibleModules.map((item) => ({ title: item.title, href: item.key === 'dashboard' ? `${base}/dashboard` : `${base}/${item.href}`, icon: item.icon, group: item.group }));
 
-    const mainNavItems: NavItem[] = [
-        {
-            title: 'Dashboard',
-            href: dashboardUrl,
-            icon: LayoutGrid,
-        },
-        ...(page.props.currentTeam
-            ? [
-                  {
-                      title: 'Caja',
-                      href: `/${page.props.currentTeam.slug}/cash`,
-                      icon: Banknote,
-                  },
-              ]
-            : []),
-    ];
-
-    const footerNavItems: NavItem[] = [
-        {
-            title: 'Repository',
-            href: 'https://github.com/laravel/react-starter-kit',
-            icon: FolderGit2,
-        },
-        {
-            title: 'Documentation',
-            href: 'https://laravel.com/docs/starter-kits#react',
-            icon: BookOpen,
-        },
-    ];
-
-    return (
-        <Sidebar collapsible="icon" variant="inset">
-            <SidebarHeader>
-                <SidebarMenu>
-                    <SidebarMenuItem>
-                        <SidebarMenuButton size="lg" asChild>
-                            <Link href={dashboardUrl} prefetch>
-                                <AppLogo />
-                            </Link>
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                </SidebarMenu>
-                <SidebarMenu>
-                    <SidebarMenuItem>
-                        <TeamSwitcher />
-                    </SidebarMenuItem>
-                </SidebarMenu>
-            </SidebarHeader>
-
-            <SidebarContent>
-                <NavMain items={mainNavItems} />
-            </SidebarContent>
-
-            <SidebarFooter>
-                <NavFooter items={footerNavItems} className="mt-auto" />
-                <NavUser />
-            </SidebarFooter>
-        </Sidebar>
-    );
+    return <Sidebar collapsible="icon" variant="inset">
+        <SidebarHeader>
+            <SidebarMenu><SidebarMenuItem><SidebarMenuButton size="lg" asChild><Link href={`${base}/dashboard`} prefetch><AppLogo /></Link></SidebarMenuButton></SidebarMenuItem></SidebarMenu>
+            <SidebarMenu><SidebarMenuItem><TeamSwitcher /></SidebarMenuItem></SidebarMenu>
+        </SidebarHeader>
+        <SidebarContent><NavMain items={items} /></SidebarContent>
+        <SidebarFooter><NavUser /></SidebarFooter>
+    </Sidebar>;
 }

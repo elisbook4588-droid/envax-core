@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { ModuleStatusBadge } from '@/components/module-status';
 import { Button } from '@/components/ui/button';
 
 type ApiError = { status: number; message: string; code?: string };
@@ -490,6 +491,7 @@ export default function CashSessionDemo({ onBack }: { onBack: () => void }) {
                         <span className="flex items-center gap-2 text-sm font-medium text-slate-500">
                             <Banknote className="size-4 text-emerald-600" />{' '}
                             Caja ENVAX
+                            <ModuleStatusBadge status="FUNCIONAL" />
                         </span>
                     </div>
                     <Button
