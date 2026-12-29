@@ -105,6 +105,26 @@ class OrderFlowTest extends TestCase
         ], ['Idempotency-Key' => 'order-payment-result-authorized'])->assertOk()->assertJson(['payment_status' => 'authorized']);
     }
 
+    public function test_payment_result_rejects_reuse_of_idempotency_key_with_different_payload(): void
+    {
+        $response = $this->actingAs($this->operator)->postJson(route('api.orders.store'), [
+            'customer_id' => $this->customerId, 'payment_required' => true,
+            'lines' => [['product_id' => $this->product->id, 'quantity' => 1, 'unit_price' => 10]],
+        ], ['Idempotency-Key' => 'order-payment-idem-create']);
+        $orderId = (int) $response->assertCreated()->json('order_id');
+        $this->actingAs($this->operator)->postJson(route('api.orders.confirm', ['order' => $orderId]), [], ['Idempotency-Key' => 'order-payment-idem-confirm'])->assertOk();
+
+        $this->actingAs($this->operator)->postJson(route('api.orders.payment-result', ['order' => $orderId]), [
+            'status' => 'authorized', 'payment_reference' => 'PAY-IDEM-1',
+        ], ['Idempotency-Key' => 'payment-result-idem-001'])->assertOk();
+
+        $this->actingAs($this->operator)->postJson(route('api.orders.payment-result', ['order' => $orderId]), [
+            'status' => 'rejected', 'payment_reference' => 'PAY-IDEM-2',
+        ], ['Idempotency-Key' => 'payment-result-idem-001'])->assertStatus(409)->assertJson(['error' => 'idempotency_conflict']);
+
+        $this->assertDatabaseHas('orders', ['id' => $orderId, 'payment_status' => 'authorized', 'payment_reference' => 'PAY-IDEM-1']);
+    }
+
     private function createOrder(): int
     {
         return (int) $this->actingAs($this->operator)->postJson(route('api.orders.store'), ['customer_id' => $this->customerId, 'lines' => [['product_id' => $this->product->id, 'quantity' => 2, 'unit_price' => 10]]], ['Idempotency-Key' => 'order-'.uniqid()])->assertCreated()->json('order_id');

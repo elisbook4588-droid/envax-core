@@ -18,7 +18,13 @@ class RecordPaymentResult
             if (! $order) throw new OrderOperationException('order_not_found', 'El pedido no existe en el contexto actual.');
             $fingerprint = hash('sha256', json_encode(['order_id' => $order->id, 'status' => $input['status'], 'payment_reference' => $input['payment_reference']], JSON_THROW_ON_ERROR));
             $existing = DB::table('order_status_history')->where('order_id', $order->id)->where('operation', 'payment_result')->where('idempotency_key', $input['idempotency_key'])->first();
-            if ($existing) return ['order_id' => (int) $order->id, 'payment_status' => $order->payment_status, 'payment_reference' => $order->payment_reference];
+            if ($existing) {
+                if (! hash_equals((string) $existing->idempotency_fingerprint, $fingerprint)) {
+                    throw new OrderOperationException('idempotency_conflict', 'La clave de idempotencia ya fue usada con otro resultado de pago.');
+                }
+
+                return ['order_id' => (int) $order->id, 'payment_status' => $order->payment_status, 'payment_reference' => $order->payment_reference];
+            }
             if (! $order->payment_required) throw new OrderOperationException('payment_not_required', 'El pedido no requiere resultado de pago.');
             if (! in_array($order->status, ['draft', 'confirmed'], true)) throw new OrderOperationException('invalid_payment_transition', 'No se puede cambiar el pago después de liberar el pedido.');
             $order->payment_status = $input['status'];
