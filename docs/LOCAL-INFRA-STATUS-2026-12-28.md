@@ -17,7 +17,7 @@
 | Driver PostgreSQL de PHP host | PENDIENTE | PHP local aún no tiene `pdo_pgsql`; Laravel web y pruebas usan runtime PHP en contenedor. |
 | Migraciones contra PostgreSQL | PROBADO | 35 migraciones aplicadas en `envax_local`; la DB separada `envax_local_test` fue migrada por PHPUnit. Ambas viven dentro del volumen nuevo. |
 | API autenticada y sesión de navegador | PROBADO PARCIAL | Las rutas API usan middleware `web` más `auth`/`verified`; `GET /api/v1/session` existe y entrega identidad mínima; 2 tests / 5 assertions pasan en PostgreSQL. Browser confirmó `Core: sin sesión` y enlace a login. Login real, cookies/CSRF y autorización de mutaciones aún no probados en navegador. |
-| POS ↔ API real | PROBADO PARCIAL | RC050 consulta sesión por `GET /api/v1/session` a través del proxy Vite; `npm test` y `npx tsc --noEmit` pasan. Checkout y lecturas/escrituras de negocio siguen locales; faltan mapas estables SKU/cliente y contrato de venta para no enviar IDs locales como IDs Core. |
+| POS ↔ API real | PROBADO PARCIAL | RC050 consulta sesión por `GET /api/v1/session` y dispone de clientes API tipados para búsqueda de producto por SKU y saldo. `npm test` y `npx tsc --noEmit` pasan. No están conectados a la UI/checkout. La DB local revisada tiene 0 productos y 0 clientes; POS demo usa datos ficticios y carece de SKU Core. |
 | IndexedDB / sincronización | PENDIENTE | El POS actual tiene persistencia local documentada como prototipo; no hay prueba de sync multi-dispositivo. |
 | Laravel Queue / Redis / scheduler | NO NECESARIO ahora | No se incorporan por anticipado: no se identificó una carga async de POS que los requiera para el primer loop local. |
 | Filament | NO CONFIGURADO | No se agregó; el panel interno no es requisito para probar checkout/API y sumaría dependencia antes de fijar contratos. |
@@ -48,6 +48,7 @@
 - `./vendor/bin/phpunit -c phpunit.postgres.xml` en PHP 8.4.27 + `pdo_pgsql` efímero → **140 tests, 516 assertions, 2 skipped, exit 0**.
 - Compose Laravel app → healthy; `GET http://127.0.0.1:18000/up` → 200; API sin sesión → 401.
 - POS RC050 → `npm test` pasa incluidos todos los invariants existentes y `core API session contract PASS`; `npx tsc --noEmit` → exit 0. Sin build.
+- Consulta de solo lectura con Artisan al PostgreSQL local aislado → `products=0`, `customers=0`; por eso no se inventa correspondencia para datos de demostración.
 - `Get-Service postgresql-x64-17` → `Running`; servicio existente se dejó intacto y sin conexiones.
 - `php -m` → `PDO`, `pdo_mysql`, `pdo_sqlite`; `pdo_pgsql` ausente.
 - `supabase_list_projects` (ambas cuentas) → activo/inactivo confirmados.
