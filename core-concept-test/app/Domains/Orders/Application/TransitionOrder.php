@@ -3,7 +3,6 @@
 namespace App\Domains\Orders\Application;
 
 use App\Domains\Orders\Infrastructure\EloquentOrder;
-use App\Domains\Orders\Infrastructure\EloquentOrderLine;
 use Illuminate\Support\Facades\DB;
 use App\Domains\Core\Application\AuditLogger;
 
@@ -29,10 +28,8 @@ class TransitionOrder
                 if ((bool) $order->payment_required && $order->payment_status !== 'authorized') {
                     throw new OrderOperationException($order->payment_status === 'rejected' ? 'payment_rejected' : 'payment_pending', 'El pedido no tiene un resultado de pago autorizado.');
                 }
-                foreach (EloquentOrderLine::where('order_id', $order->id)->get() as $line) {
-                    $available = (float) DB::table('stock_balances')->where('organization_id', $order->organization_id)->where('site_id', $order->site_id)->where('product_id', $line->product_id)->selectRaw('COALESCE(SUM(quantity_on_hand - quantity_reserved - quantity_blocked - quantity_in_quarantine), 0) as available')->value('available');
-                    if ($available < (float) $line->quantity_remaining) throw new OrderOperationException('insufficient_availability', 'No hay disponibilidad suficiente para liberar el pedido.');
-                }
+                // Release represents a warehouse demand, not a promise that all requested units are in stock.
+                // Fulfillment locks balances and records only the physically available quantity.
                 $order->released_at = now();
             }
             $order->status = $to; $order->save();

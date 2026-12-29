@@ -32,6 +32,7 @@ class OrderFlowTest extends TestCase
             ['name' => 'Crear pedidos', 'slug' => 'orders.create', 'action' => 'create'],
             ['name' => 'Confirmar pedidos', 'slug' => 'orders.confirm', 'action' => 'confirm'],
             ['name' => 'Liberar pedidos', 'slug' => 'orders.release', 'action' => 'release'],
+            ['name' => 'Despachar pedidos', 'slug' => 'orders.fulfill', 'action' => 'fulfill'],
             ['name' => 'Registrar resultado de pago', 'slug' => 'orders.payment', 'action' => 'payment'],
         ])->map(fn (array $permission) => EloquentPermission::create($permission + ['module' => 'orders']))->all();
         $role = EloquentRole::create(['organization_id' => $this->organization->id, 'name' => 'Orders', 'slug' => 'orders']);
@@ -42,17 +43,20 @@ class OrderFlowTest extends TestCase
         DB::table('site_user')->insert(['site_id' => $this->site->id, 'user_id' => $this->operator->id, 'created_at' => now(), 'updated_at' => now()]);
         $this->customerId = (int) DB::table('customers')->insertGetId(['organization_id' => $this->organization->id, 'customer_number' => 'CUS-001', 'name' => 'Cliente', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         $this->product = EloquentProduct::create(['organization_id' => $this->organization->id, 'site_id' => $this->site->id, 'sku' => 'SKU-ORDER', 'name' => 'Producto pedido', 'uom' => 'UN', 'is_active' => true]);
+        DB::table('product_price_tiers')->insert(['organization_id' => $this->organization->id, 'site_id' => $this->site->id, 'product_id' => $this->product->id, 'minimum_quantity' => 1, 'unit_price' => 10, 'currency' => 'USD', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     public function test_captura_pedido_toma_snapshot_del_producto_y_no_confia_en_el_cliente(): void
     {
         $response = $this->actingAs($this->operator)->postJson(route('api.orders.store'), [
             'customer_id' => $this->customerId,
-            'lines' => [['product_id' => $this->product->id, 'quantity' => 2, 'unit_price' => 10]],
+            'lines' => [['product_id' => $this->product->id, 'quantity' => 2, 'unit_price' => 0.01]],
         ], ['Idempotency-Key' => 'order-001']);
         $response->assertCreated()->assertJson(['status' => 'draft']);
         $this->assertDatabaseHas('order_lines', ['product_id' => $this->product->id, 'product_sku_snapshot' => 'SKU-ORDER', 'quantity_ordered' => 2, 'quantity_remaining' => 2]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'orders.order.captured', 'subject_type' => 'order']);
+        $this->assertDatabaseHas('orders', ['id' => $response->json('order_id'), 'total_amount' => 20]);
+        $this->assertDatabaseHas('order_lines', ['product_id' => $this->product->id, 'unit_price' => 10, 'price_tier_id' => DB::table('product_price_tiers')->where('product_id', $this->product->id)->value('id')]);
     }
 
     public function test_browser_session_authenticates_against_api_after_real_login(): void
@@ -75,13 +79,36 @@ class OrderFlowTest extends TestCase
         $this->assertContains('web', $route->gatherMiddleware());
     }
 
-    public function test_confirmacion_es_idempotente_y_liberacion_rechaza_sin_disponibilidad(): void
+    public function test_confirmacion_es_idempotente_y_liberacion_puede_conservar_demanda_pendiente(): void
     {
         $orderId = $this->createOrder();
         $this->actingAs($this->operator)->postJson(route('api.orders.confirm', ['order' => $orderId]), [], ['Idempotency-Key' => 'order-confirm-001'])->assertOk();
         $this->actingAs($this->operator)->postJson(route('api.orders.confirm', ['order' => $orderId]), [], ['Idempotency-Key' => 'order-confirm-001'])->assertOk();
         $this->actingAs($this->operator)->postJson(route('api.orders.release', ['order' => $orderId]), [], ['Idempotency-Key' => 'order-release-001'])
-            ->assertStatus(409)->assertJson(['error' => 'insufficient_availability']);
+            ->assertOk()->assertJson(['status' => 'in_preparation']);
+    }
+
+    public function test_pedido_con_stock_limitado_conserva_faltante_y_registra_entrega_parcial_auditable(): void
+    {
+        EloquentStockBalance::create(['organization_id' => $this->organization->id, 'site_id' => $this->site->id, 'product_id' => $this->product->id, 'location' => 'A-01', 'quantity_on_hand' => 3, 'quantity_reserved' => 0, 'quantity_blocked' => 0, 'quantity_in_quarantine' => 0]);
+        $orderId = $this->createOrder(5);
+        $this->actingAs($this->operator)->postJson(route('api.orders.confirm', ['order' => $orderId]), [], ['Idempotency-Key' => 'order-partial-confirm'])->assertOk();
+        $this->actingAs($this->operator)->postJson(route('api.orders.release', ['order' => $orderId]), [], ['Idempotency-Key' => 'order-partial-release'])->assertOk()->assertJson(['status' => 'in_preparation']);
+        $lineId = (int) DB::table('order_lines')->where('order_id', $orderId)->value('id');
+
+        $response = $this->actingAs($this->operator)->postJson(route('api.orders.fulfill', ['order' => $orderId]), [
+            'lines' => [['order_line_id' => $lineId, 'quantity' => 5]],
+        ], ['Idempotency-Key' => 'order-partial-dispatch-1']);
+
+        $response->assertOk()->assertJsonPath('status', 'partially_fulfilled')->assertJsonPath('lines.0.quantity_fulfilled', 3)->assertJsonPath('lines.0.quantity_remaining', 2);
+        $this->actingAs($this->operator)->postJson(route('api.orders.fulfill', ['order' => $orderId]), [
+            'lines' => [['order_line_id' => $lineId, 'quantity' => 5]],
+        ], ['Idempotency-Key' => 'order-partial-dispatch-1'])->assertOk()->assertJsonPath('lines.0.quantity_fulfilled', 3);
+        $this->assertDatabaseHas('order_lines', ['id' => $lineId, 'quantity_ordered' => 5, 'quantity_fulfilled' => 3, 'quantity_remaining' => 2, 'status' => 'partially_fulfilled']);
+        $this->assertDatabaseHas('stock_balances', ['product_id' => $this->product->id, 'quantity_on_hand' => 0]);
+        $this->assertDatabaseHas('stock_movements', ['product_id' => $this->product->id, 'movement_type' => 'issue', 'quantity' => -3, 'reference_type' => 'order', 'reference_document' => (string) $orderId]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'orders.order.fulfill', 'subject_type' => 'order', 'subject_id' => $orderId]);
+        $this->assertSame(1, DB::table('stock_movements')->where('reference_type', 'order')->where('reference_document', (string) $orderId)->count());
     }
 
     public function test_liberacion_cambia_estado_con_stock_y_cancelacion_posterior_es_rechazada(): void
@@ -162,9 +189,9 @@ class OrderFlowTest extends TestCase
         $this->assertDatabaseHas('orders', ['id' => $orderId, 'payment_status' => 'pending']);
     }
 
-    private function createOrder(): int
+    private function createOrder(float $quantity = 2): int
     {
-        return (int) $this->actingAs($this->operator)->postJson(route('api.orders.store'), ['customer_id' => $this->customerId, 'lines' => [['product_id' => $this->product->id, 'quantity' => 2, 'unit_price' => 10]]], ['Idempotency-Key' => 'order-'.uniqid()])->assertCreated()->json('order_id');
+        return (int) $this->actingAs($this->operator)->postJson(route('api.orders.store'), ['customer_id' => $this->customerId, 'lines' => [['product_id' => $this->product->id, 'quantity' => $quantity, 'unit_price' => 10]]], ['Idempotency-Key' => 'order-'.uniqid()])->assertCreated()->json('order_id');
     }
 
     private function grantPaymentVerificationPermission(): void

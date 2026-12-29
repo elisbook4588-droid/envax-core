@@ -65,6 +65,7 @@ Route::prefix('v1/orders')->name('api.orders.')->middleware(['auth', 'verified']
     Route::post('/', [OrderController::class, 'store'])->name('store');
     Route::post('/{order}/confirm', [OrderController::class, 'confirm'])->whereNumber('order')->name('confirm');
     Route::post('/{order}/release', [OrderController::class, 'release'])->whereNumber('order')->name('release');
+    Route::post('/{order}/fulfill', [OrderController::class, 'fulfill'])->whereNumber('order')->name('fulfill');
     Route::post('/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order')->name('cancel');
     Route::post('/{order}/payment-result', [OrderController::class, 'paymentResult'])->whereNumber('order')->name('payment-result');
 });

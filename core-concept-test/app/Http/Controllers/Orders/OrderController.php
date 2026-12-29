@@ -6,6 +6,7 @@ use App\Domains\Orders\Application\CaptureOrder;
 use App\Domains\Orders\Application\OrderOperationException;
 use App\Domains\Orders\Application\TransitionOrder;
 use App\Domains\Orders\Application\RecordPaymentResult;
+use App\Domains\Orders\Application\FulfillOrder;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ class OrderController extends Controller
     public function store(Request $request, CaptureOrder $useCase): JsonResponse
     {
         $context = $this->context($request, 'orders.create');
-        $validated = $request->validate(['customer_id' => 'required|integer|min:1', 'currency' => 'nullable|string|size:3', 'payment_required' => 'nullable|boolean', 'lines' => 'required|array|min:1', 'lines.*.product_id' => 'required|integer|min:1', 'lines.*.quantity' => 'required|numeric|gt:0', 'lines.*.unit_price' => 'required|numeric|gte:0']);
+        $validated = $request->validate(['customer_id' => 'required|integer|min:1', 'currency' => 'nullable|string|size:3', 'payment_required' => 'nullable|boolean', 'lines' => 'required|array|min:1', 'lines.*.product_id' => 'required|integer|min:1', 'lines.*.quantity' => 'required|numeric|gt:0', 'lines.*.unit_price' => 'sometimes|numeric|gte:0']);
         try { return response()->json(['success' => true] + $useCase->execute($context + $validated + ['idempotency_key' => $this->key($request)]), 201); }
         catch (OrderOperationException $exception) { return $this->failure($exception); }
     }
@@ -35,6 +36,14 @@ class OrderController extends Controller
     public function release(Request $request, int $order, TransitionOrder $useCase): JsonResponse { return $this->transition($request, $order, 'release', $useCase); }
 
     public function cancel(Request $request, int $order, TransitionOrder $useCase): JsonResponse { return $this->transition($request, $order, 'cancel', $useCase); }
+
+    public function fulfill(Request $request, int $order, FulfillOrder $useCase): JsonResponse
+    {
+        $validated = $request->validate(['lines' => 'required|array|min:1', 'lines.*.order_line_id' => 'required|integer|min:1|distinct', 'lines.*.quantity' => 'required|numeric|gt:0']);
+        $context = $this->context($request, 'orders.fulfill');
+        try { return response()->json(['success' => true] + $useCase->execute($context + $validated + ['order_id' => $order, 'idempotency_key' => $this->key($request)])); }
+        catch (OrderOperationException $exception) { return $this->failure($exception); }
+    }
 
     public function paymentResult(Request $request, int $order, RecordPaymentResult $useCase): JsonResponse
     {
@@ -59,7 +68,7 @@ class OrderController extends Controller
 
     private function failure(OrderOperationException $exception): JsonResponse
     {
-        $status = match ($exception->error) { 'customer_not_found', 'product_not_found', 'order_not_found' => 404, 'insufficient_availability', 'invalid_transition', 'idempotency_conflict', 'payment_pending', 'payment_rejected', 'invalid_payment_transition' => 409, default => 422 };
+        $status = match ($exception->error) { 'customer_not_found', 'product_not_found', 'order_not_found', 'order_line_not_found' => 404, 'insufficient_availability', 'invalid_transition', 'idempotency_conflict', 'payment_pending', 'payment_rejected', 'invalid_payment_transition' => 409, default => 422 };
         return response()->json(['error' => $exception->error, 'message' => $exception->getMessage()], $status);
     }
 }
