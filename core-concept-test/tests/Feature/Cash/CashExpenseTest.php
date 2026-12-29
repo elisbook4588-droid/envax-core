@@ -24,12 +24,13 @@ class CashExpenseTest extends TestCase
         parent::setUp();
         $organization = EloquentOrganization::create(['name' => 'Org gastos', 'slug' => 'org-gastos', 'currency' => 'USD', 'timezone' => 'America/Bogota']);
         $site = EloquentSite::create(['organization_id' => $organization->id, 'name' => 'Sede gastos', 'slug' => 'sede-gastos', 'timezone' => 'America/Bogota', 'is_active' => true]);
+        $openSession = EloquentPermission::create(['name' => 'Abrir caja', 'slug' => 'cash.sessions.create', 'module' => 'cash', 'action' => 'create']);
         $create = EloquentPermission::create(['name' => 'Solicitar gasto', 'slug' => 'cash.expenses.create', 'module' => 'cash', 'action' => 'create']);
         $approve = EloquentPermission::create(['name' => 'Aprobar gasto', 'slug' => 'cash.expenses.approve', 'module' => 'cash', 'action' => 'approve']);
         $movement = EloquentPermission::create(['name' => 'Registrar movimiento', 'slug' => 'cash.movements.create', 'module' => 'cash', 'action' => 'create']);
 
         $cashierRole = EloquentRole::create(['organization_id' => $organization->id, 'name' => 'Cajero gastos', 'slug' => 'cash-expense-cashier']);
-        $cashierRole->permissions()->attach([$create->id, $movement->id]);
+        $cashierRole->permissions()->attach([$openSession->id, $create->id, $movement->id]);
         $approverRole = EloquentRole::create(['organization_id' => $organization->id, 'name' => 'Supervisor gastos', 'slug' => 'cash-expense-approver']);
         $approverRole->permissions()->attach([$approve->id, $movement->id]);
         $this->cashier = $this->userInContext($organization->id, $site->id, $cashierRole);
