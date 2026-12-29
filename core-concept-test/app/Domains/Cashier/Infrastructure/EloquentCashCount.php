@@ -14,6 +14,6 @@ class EloquentCashCount extends Model
         'organization_id' => 'integer', 'site_id' => 'integer', 'cash_session_id' => 'integer',
         'counted_by' => 'integer', 'reviewed_by' => 'integer',
         'declared_amount' => 'decimal:4', 'expected_amount' => 'decimal:4', 'difference' => 'decimal:4',
-        'reviewed_at' => 'datetime',
+        'reviewed_at' => 'datetime', 'denominations' => 'array',
     ];
 }

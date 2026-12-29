@@ -43,6 +43,14 @@ class LocalPosIntegrationSeederTest extends TestCase
         $this->assertTrue($operator->belongsToTeam($operator->currentTeam));
         $this->assertSame('POS Integration Local (FICTICIO)', $operator->name);
         $this->assertTrue($operator->hasPermission('orders.create'));
+        $this->assertTrue($operator->hasPermission('cash.sessions.view'));
+        $this->assertTrue($operator->hasPermission('cash.movements.create'));
+        $this->assertTrue($operator->hasPermission('cash.expenses.create'));
+        $this->assertFalse($operator->hasPermission('cash.expenses.approve'));
+        $supervisor = User::where('email', 'caja-supervisor@envax.local')->firstOrFail();
+        $this->assertTrue($supervisor->hasPermission('cash.expenses.approve'));
+        $this->assertTrue($supervisor->hasPermission('cash.counts.approve'));
+        $this->assertFalse($supervisor->hasPermission('cash.expenses.create'));
         $this->assertDatabaseCount('products', 1);
         $this->assertDatabaseCount('customers', 1);
         $this->assertDatabaseCount('stock_balances', 1);

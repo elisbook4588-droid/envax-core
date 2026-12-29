@@ -10,5 +10,8 @@ class EloquentCashExpense extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['amount' => 'decimal:4', 'cash_session_id' => 'integer', 'created_by' => 'integer', 'approved_by' => 'integer'];
+    protected $casts = [
+        'amount' => 'decimal:4', 'cash_session_id' => 'integer', 'created_by' => 'integer',
+        'approved_by' => 'integer', 'cash_movement_id' => 'integer',
+    ];
 }

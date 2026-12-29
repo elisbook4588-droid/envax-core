@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import {
     AlertTriangle,
@@ -20,7 +20,6 @@ import {
 import PendingInvitationsModal from '@/components/pending-invitations-modal';
 import CycleCountDemo from '@/components/cycle-count-demo';
 import ExceptionReviewDemo from '@/components/exception-review-demo';
-import CashSessionDemo from '@/components/cash-session-demo';
 import OrderManagerDemo from '@/components/order-manager-demo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,9 +31,9 @@ type Props = {
 };
 
 export default function Dashboard({ pendingInvitations = [] }: Props) {
+    const page = usePage();
     const [showCycleCount, setShowCycleCount] = useState(false);
     const [showExceptions, setShowExceptions] = useState(false);
-    const [showCash, setShowCash] = useState(false);
     const [showOrders, setShowOrders] = useState(false);
     const [showInvitations, setShowInvitations] = useState(
         pendingInvitations.length > 0,
@@ -53,8 +52,6 @@ export default function Dashboard({ pendingInvitations = [] }: Props) {
             />
             {showOrders ? (
                 <OrderManagerDemo onBack={() => setShowOrders(false)} />
-            ) : showCash ? (
-                <CashSessionDemo onBack={() => setShowCash(false)} />
             ) : showExceptions ? (
                 <ExceptionReviewDemo onBack={() => setShowExceptions(false)} />
             ) : showCycleCount ? (
@@ -81,7 +78,12 @@ export default function Dashboard({ pendingInvitations = [] }: Props) {
                             <Button
                                 variant="outline"
                                 className="border-slate-200 bg-white text-[#102d58] hover:bg-slate-50"
-                                onClick={() => setShowCash(true)}
+                                onClick={() => {
+                                    const currentTeam = page.props.currentTeam;
+                                    if (currentTeam) {
+                                        router.visit(`/${currentTeam.slug}/cash`);
+                                    }
+                                }}
                             >
                                 <Banknote className="size-4 text-[#075fe4]" />
                                 Arqueo de caja

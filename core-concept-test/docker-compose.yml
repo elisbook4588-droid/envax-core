@@ -18,6 +18,7 @@ services:
       QUEUE_CONNECTION: database
     volumes:
       - ./:/var/www/html
+      - composer_vendor:/var/www/html/vendor
     ports:
       - "127.0.0.1:18000:8080"
     healthcheck:
@@ -49,3 +50,5 @@ services:
 volumes:
   postgres_data:
     name: envax-pos-v1-local-postgres-20261228
+  composer_vendor:
+    name: envax-pos-v1-local-composer-20261229

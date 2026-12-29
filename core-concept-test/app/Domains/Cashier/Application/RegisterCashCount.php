@@ -9,12 +9,15 @@ use Illuminate\Support\Facades\DB;
 
 class RegisterCashCount
 {
-    public function __construct(private AuditLogger $auditLogger) {}
+    public function __construct(private AuditLogger $auditLogger, private CashDenominations $cashDenominations) {}
+
     /** @param array<string,mixed> $input */
     public function execute(array $input): array
     {
         $fingerprint = hash('sha256', json_encode([
-            'session_id' => $input['session_id'], 'declared_amount' => (float) $input['declared_amount'],
+            'session_id' => $input['session_id'],
+            'declared_amount' => array_key_exists('declared_amount', $input) && $input['declared_amount'] !== null ? (float) $input['declared_amount'] : null,
+            'denominations' => $input['denominations'] ?? null,
             'evidence' => $input['evidence'] ?? null,
         ], JSON_THROW_ON_ERROR));
 
@@ -25,6 +28,7 @@ class RegisterCashCount
                 if ($existing->idempotency_fingerprint !== $fingerprint) {
                     throw new CashOperationException('idempotency_conflict', 'La clave de idempotencia ya fue usada con otro contenido.');
                 }
+
                 return ['count_id' => (int) $existing->id, 'status' => $existing->status, 'difference' => (float) $existing->difference];
             }
             $session = EloquentCashSession::query()->whereKey($input['session_id'])
@@ -35,7 +39,17 @@ class RegisterCashCount
             if ($session->status !== 'open') {
                 throw new CashOperationException('cash_session_not_open', 'La sesión de caja no está abierta.');
             }
-            $declared = (float) $input['declared_amount'];
+            if ((int) $session->user_id !== (int) $input['user_id']) {
+                throw new CashOperationException('cash_session_not_owner', 'Solo el cajero responsable puede registrar el arqueo.');
+            }
+            $denominations = $this->cashDenominations->normalize($input['denominations'] ?? [], (string) $session->currency);
+            $declared = $denominations !== []
+                ? $this->cashDenominations->total($denominations)
+                : (float) ($input['declared_amount'] ?? -1);
+            if ($denominations !== [] && array_key_exists('declared_amount', $input) && $input['declared_amount'] !== null
+                && abs($declared - (float) $input['declared_amount']) > 0.0001) {
+                throw new CashOperationException('denomination_total_mismatch', 'El total de denominaciones no coincide con el monto declarado.');
+            }
             if ($declared < 0) {
                 throw new CashOperationException('invalid_amount', 'El monto contado no puede ser negativo.');
             }
@@ -44,6 +58,7 @@ class RegisterCashCount
                 'organization_id' => $input['organization_id'], 'site_id' => $input['site_id'], 'cash_session_id' => $session->id,
                 'counted_by' => $input['user_id'], 'declared_amount' => $declared, 'expected_amount' => $expected,
                 'difference' => $declared - $expected, 'status' => 'pending_review', 'evidence' => $input['evidence'] ?? null,
+                'denominations' => $denominations !== [] ? $denominations : null,
                 'idempotency_key' => $input['idempotency_key'], 'idempotency_fingerprint' => $fingerprint,
             ]);
             $session->status = 'pending_review';

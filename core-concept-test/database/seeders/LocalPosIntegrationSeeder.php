@@ -48,17 +48,35 @@ class LocalPosIntegrationSeeder extends Seeder
                 ['name' => 'Crear pedidos de prueba', 'slug' => 'orders.create', 'action' => 'create', 'module' => 'orders'],
                 ['name' => 'Registrar ventas locales de prueba', 'slug' => 'sales.create', 'action' => 'create', 'module' => 'sales'],
                 ['name' => 'Abrir caja local de prueba', 'slug' => 'cash.sessions.create', 'action' => 'create', 'module' => 'cash'],
+                ['name' => 'Consultar caja local de prueba', 'slug' => 'cash.sessions.view', 'action' => 'view', 'module' => 'cash'],
+                ['name' => 'Registrar relevo local de prueba', 'slug' => 'cash.sessions.handoff', 'action' => 'handoff', 'module' => 'cash'],
+                ['name' => 'Registrar movimiento local de prueba', 'slug' => 'cash.movements.create', 'action' => 'create', 'module' => 'cash'],
+                ['name' => 'Registrar arqueo local de prueba', 'slug' => 'cash.counts.create', 'action' => 'create', 'module' => 'cash'],
+                ['name' => 'Aprobar diferencia local de prueba', 'slug' => 'cash.counts.approve', 'action' => 'approve', 'module' => 'cash'],
+                ['name' => 'Solicitar gasto local de prueba', 'slug' => 'cash.expenses.create', 'action' => 'create', 'module' => 'cash'],
+                ['name' => 'Aprobar gasto local de prueba', 'slug' => 'cash.expenses.approve', 'action' => 'approve', 'module' => 'cash'],
                 ['name' => 'Consultar precios locales de prueba', 'slug' => 'pricing.quote', 'action' => 'quote', 'module' => 'pricing'],
             ];
-            $permissionIds = collect($permissionRows)->map(fn (array $row): int => (int) EloquentPermission::firstOrCreate(
+            $permissionIds = collect($permissionRows)->mapWithKeys(fn (array $row): array => [$row['slug'] => (int) EloquentPermission::firstOrCreate(
                 ['slug' => $row['slug']],
                 $row,
-            )->id)->all();
+            )->id])->all();
             $role = EloquentRole::firstOrCreate(
                 ['organization_id' => $organization->id, 'slug' => 'envax-pos-local-integration'],
                 ['name' => 'POS Local Integration (FICTICIO)'],
             );
-            $role->permissions()->syncWithoutDetaching($permissionIds);
+            $role->permissions()->syncWithoutDetaching(array_values(array_intersect_key($permissionIds, array_flip([
+                'orders.create', 'sales.create', 'cash.sessions.create', 'cash.sessions.view', 'cash.sessions.handoff',
+                'cash.movements.create', 'cash.counts.create', 'cash.expenses.create', 'pricing.quote',
+            ]))));
+            $supervisorRole = EloquentRole::firstOrCreate(
+                ['organization_id' => $organization->id, 'slug' => 'envax-cash-supervisor-local'],
+                ['name' => 'Supervisor Caja Local (FICTICIO)'],
+            );
+            $supervisorRole->permissions()->syncWithoutDetaching(array_values(array_intersect_key($permissionIds, array_flip([
+                'cash.sessions.view', 'cash.sessions.handoff', 'cash.movements.create', 'cash.counts.create',
+                'cash.counts.approve', 'cash.expenses.approve',
+            ]))));
 
             $operator = User::firstOrCreate(
                 ['email' => 'pos-integration@envax.local'],
@@ -83,6 +101,30 @@ class LocalPosIntegrationSeeder extends Seeder
             ]);
             DB::table('site_user')->insertOrIgnore([
                 'site_id' => $site->id, 'user_id' => $operator->id, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+
+            $supervisor = User::firstOrCreate(
+                ['email' => 'caja-supervisor@envax.local'],
+                [
+                    'name' => 'Supervisor Caja Local (FICTICIO)',
+                    'password' => Hash::make($password),
+                    'organization_id' => $organization->id,
+                    'current_site_id' => $site->id,
+                ],
+            );
+            $supervisor->forceFill([
+                'organization_id' => $organization->id,
+                'current_site_id' => $site->id,
+                'current_team_id' => $team->id,
+                'email_verified_at' => $supervisor->email_verified_at ?? now(),
+            ])->save();
+            $supervisor->roles()->syncWithoutDetaching([$supervisorRole->id]);
+            $supervisor->teams()->syncWithoutDetaching([$team->id => ['role' => TeamRole::Owner->value]]);
+            DB::table('organization_user')->insertOrIgnore([
+                'organization_id' => $organization->id, 'user_id' => $supervisor->id, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('site_user')->insertOrIgnore([
+                'site_id' => $site->id, 'user_id' => $supervisor->id, 'created_at' => now(), 'updated_at' => now(),
             ]);
 
             $customer = DB::table('customers')->where('customer_number', 'ENVAX-LOCAL-001')->first();

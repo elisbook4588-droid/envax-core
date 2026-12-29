@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 class RegisterCashMovement
 {
     public function __construct(private AuditLogger $auditLogger) {}
+
     /** @param array<string,mixed> $input */
     public function execute(array $input): array
     {
@@ -25,6 +26,7 @@ class RegisterCashMovement
                 if ($existing->idempotency_fingerprint !== $fingerprint) {
                     throw new CashOperationException('idempotency_conflict', 'La clave de idempotencia ya fue usada con otro contenido.');
                 }
+
                 return ['movement_id' => (int) $existing->id, 'session_id' => (int) $existing->cash_session_id];
             }
 
@@ -36,6 +38,9 @@ class RegisterCashMovement
             }
             if ($session->status !== 'open') {
                 throw new CashOperationException('cash_session_not_open', 'La sesión de caja no está abierta.');
+            }
+            if (($input['require_session_owner'] ?? false) && (int) $session->user_id !== (int) $input['user_id']) {
+                throw new CashOperationException('cash_session_not_owner', 'Solo el cajero responsable puede registrar movimientos.');
             }
 
             $amount = (float) $input['amount'];

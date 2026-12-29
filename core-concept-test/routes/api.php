@@ -55,13 +55,18 @@ Route::prefix('v1/warehouse')->name('api.warehouse.')->middleware(['auth', 'veri
 });
 
 Route::prefix('v1/cash')->name('api.cash.')->middleware(['auth', 'verified'])->group(function () {
+    Route::get('/sessions', [CashSessionController::class, 'index'])->name('sessions.index');
+    Route::get('/sessions/current', [CashSessionController::class, 'current'])->name('sessions.current');
+    Route::get('/sessions/{session}', [CashSessionController::class, 'show'])->whereNumber('session')->name('sessions.show');
     Route::post('/sessions/open', [CashSessionController::class, 'open'])->name('sessions.open');
+    Route::post('/sessions/{session}/handoff', [CashSessionController::class, 'handoff'])->whereNumber('session')->name('sessions.handoff');
     Route::post('/sessions/{session}/movements', [CashSessionController::class, 'movement'])->whereNumber('session')->name('sessions.movements.store');
     Route::post('/movements/{movement}/reverse', [CashSessionController::class, 'reverseMovement'])->whereNumber('movement')->name('movements.reverse');
     Route::post('/sessions/{session}/count', [CashSessionController::class, 'count'])->whereNumber('session')->name('sessions.counts.store');
     Route::post('/counts/{count}/approve', [CashSessionController::class, 'approve'])->whereNumber('count')->name('counts.approve');
     Route::post('/sessions/{session}/expenses', [CashExpenseController::class, 'store'])->whereNumber('session')->name('expenses.store');
     Route::post('/expenses/{expense}/approve', [CashExpenseController::class, 'approve'])->whereNumber('expense')->name('expenses.approve');
+    Route::get('/expenses/{expense}/support', [CashExpenseController::class, 'support'])->whereNumber('expense')->name('expenses.support');
 });
 
 Route::prefix('v1/orders')->name('api.orders.')->middleware(['auth', 'verified'])->group(function () {
