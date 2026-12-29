@@ -6,6 +6,7 @@ use App\Http\Controllers\Warehouse\StockMovementController;
 use App\Http\Controllers\Cash\CashSessionController;
 use App\Http\Controllers\Orders\OrderController;
 use App\Http\Controllers\Crm\CustomerController;
+use App\Http\Controllers\Core\ApiSessionController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -22,6 +23,10 @@ use Illuminate\Support\Facades\Route;
 
 // Browser POS uses the existing Laravel session; retain cookie and CSRF middleware.
 Route::middleware('web')->group(function (): void {
+
+Route::get('v1/session', [ApiSessionController::class, 'show'])
+    ->middleware(['auth', 'verified'])
+    ->name('api.session.show');
 
 Route::prefix('v1/warehouse')->name('api.warehouse.')->middleware(['auth', 'verified'])->group(function () {
     // Todos los endpoints Warehouse derivan organización y sede del usuario autenticado.

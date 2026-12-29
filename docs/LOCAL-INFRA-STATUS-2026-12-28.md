@@ -8,16 +8,16 @@
 
 | Área | Estado | Evidencia / límite |
 |---|---|---|
-| Laravel Core | CONFIGURADO | Laravel 13 en `core-concept-test`; suite PHP usa SQLite en memoria. |
+| Laravel Core | PROBADO LOCAL | Laravel 13 en `core-concept-test`; Compose runtime usa `serversideup/php:8.4-fpm-nginx` con `pdo_pgsql`, enlazado solo a `127.0.0.1:18000`. `GET /up` devuelve 200. |
 | PostgreSQL Compose | PROBADO | Servicio `postgres:16-alpine`, proyecto Compose `envax-pos-v1-local`, puerto host `127.0.0.1:55432` y volumen nuevo `envax-pos-v1-local-postgres-20261228`. `pg_isready` pasó; 35 migraciones aplicadas y persistieron tras reiniciar el contenedor. |
 | `.env` local | CONFIGURADO | Creado desde `.env.example` con `APP_KEY` y contraseña DB aleatorias locales. Está ignorado por Git; no copiar secretos a informes ni repositorios. |
 | Sintaxis Compose | PROBADO | `docker compose config -q` terminó correctamente, sin imprimir variables secretas. |
 | Docker daemon | PROBADO | Docker Engine 29.8.0 quedó arriba. Se verificaron nombres de contenedores existentes y no se tocaron. |
 | PostgreSQL Windows existente | NO USADO | `postgresql-x64-17` figura `Running`; sus bases no se inspeccionaron y Laravel no se conectó a ese servicio. |
-| Driver PostgreSQL de PHP host | PENDIENTE | PHP local aún no tiene `pdo_pgsql`. El driver se instaló solo en contenedores PHP efímeros para migrar y correr pruebas; el runtime de desarrollo persistente falta definir. |
+| Driver PostgreSQL de PHP host | PENDIENTE | PHP local aún no tiene `pdo_pgsql`; Laravel web y pruebas usan runtime PHP en contenedor. |
 | Migraciones contra PostgreSQL | PROBADO | 35 migraciones aplicadas en `envax_local`; la DB separada `envax_local_test` fue migrada por PHPUnit. Ambas viven dentro del volumen nuevo. |
-| API autenticada y sesión de navegador | PROBADO PARCIAL | Las rutas API usan middleware `web` más `auth`/`verified`; tests de login + endpoint y middleware pasan en PostgreSQL. Aún no se verificó con navegador/HTTP real ni la política CSRF fuera del test harness. |
-| POS ↔ API real | PENDIENTE | POS RC050 sigue con `localStorage`; no hay cliente servidor integrado. Faltan mapas estables de SKU/cliente y el contrato de checkout/venta para no enviar IDs locales como si fueran IDs Core. |
+| API autenticada y sesión de navegador | PROBADO PARCIAL | Las rutas API usan middleware `web` más `auth`/`verified`; `GET /api/v1/session` existe y entrega identidad mínima; 2 tests / 5 assertions pasan en PostgreSQL. Browser confirmó `Core: sin sesión` y enlace a login. Login real, cookies/CSRF y autorización de mutaciones aún no probados en navegador. |
+| POS ↔ API real | PROBADO PARCIAL | RC050 consulta sesión por `GET /api/v1/session` a través del proxy Vite; `npm test` y `npx tsc --noEmit` pasan. Checkout y lecturas/escrituras de negocio siguen locales; faltan mapas estables SKU/cliente y contrato de venta para no enviar IDs locales como IDs Core. |
 | IndexedDB / sincronización | PENDIENTE | El POS actual tiene persistencia local documentada como prototipo; no hay prueba de sync multi-dispositivo. |
 | Laravel Queue / Redis / scheduler | NO NECESARIO ahora | No se incorporan por anticipado: no se identificó una carga async de POS que los requiera para el primer loop local. |
 | Filament | NO CONFIGURADO | No se agregó; el panel interno no es requisito para probar checkout/API y sumaría dependencia antes de fijar contratos. |
@@ -36,10 +36,9 @@
 
 ## Próximas acciones locales
 
-1. Definir runtime PHP persistente con `pdo_pgsql` (el PHP de host sigue sin driver; las comprobaciones actuales usan contenedores PHP efímeros).
-2. Probar login/API con navegador y cookies CSRF reales contra Laravel local.
-3. Acordar y codificar identificadores compartidos SKU/cliente y el contrato de checkout; recién después integrar mutaciones POS al Core.
-4. Implementar el adaptador POS, operación offline idempotente y pruebas E2E local↔API↔PostgreSQL. No enlazar servicios cloud en esa fase.
+1. Probar login/API con navegador y cookies CSRF reales contra Laravel local.
+2. Acordar y codificar identificadores compartidos SKU/cliente y contrato de checkout; recién después integrar mutaciones POS al Core.
+3. Implementar adaptador de negocio, outbox offline idempotente y pruebas E2E local↔API↔PostgreSQL. No enlazar servicios cloud en esa fase.
 
 ## Comandos/evidencias
 
@@ -47,6 +46,8 @@
 - `docker info --format '{{.ServerVersion}}'` → `29.8.0`.
 - `docker compose -p envax-pos-v1-local exec postgres pg_isready` → acepta conexiones; reinicio del contenedor conservó 35 migraciones.
 - `./vendor/bin/phpunit -c phpunit.postgres.xml` en PHP 8.4.27 + `pdo_pgsql` efímero → **140 tests, 516 assertions, 2 skipped, exit 0**.
+- Compose Laravel app → healthy; `GET http://127.0.0.1:18000/up` → 200; API sin sesión → 401.
+- POS RC050 → `npm test` pasa incluidos todos los invariants existentes y `core API session contract PASS`; `npx tsc --noEmit` → exit 0. Sin build.
 - `Get-Service postgresql-x64-17` → `Running`; servicio existente se dejó intacto y sin conexiones.
 - `php -m` → `PDO`, `pdo_mysql`, `pdo_sqlite`; `pdo_pgsql` ausente.
 - `supabase_list_projects` (ambas cuentas) → activo/inactivo confirmados.
