@@ -38,8 +38,11 @@ class OrderController extends Controller
 
     public function paymentResult(Request $request, int $order, RecordPaymentResult $useCase): JsonResponse
     {
-        $context = $this->context($request, 'orders.payment');
         $validated = $request->validate(['status' => 'required|in:authorized,rejected', 'payment_reference' => 'required|string|max:255']);
+        // "authorized" is a manual staff verification, never a claim that a provider authorized funds.
+        // Keep it behind a separate permission from recording a rejected/failed attempt.
+        $permission = $validated['status'] === 'authorized' ? 'orders.payment.verify' : 'orders.payment';
+        $context = $this->context($request, $permission);
         try { return response()->json(['success' => true] + $useCase->execute($context + $validated + ['order_id' => $order, 'idempotency_key' => $this->key($request)])); }
         catch (OrderOperationException $exception) { return $this->failure($exception); }
     }

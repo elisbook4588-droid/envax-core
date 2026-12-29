@@ -100,6 +100,7 @@ class OrderFlowTest extends TestCase
         $this->actingAs($this->operator)->postJson(route('api.orders.release', ['order' => $orderId]), [], ['Idempotency-Key' => 'order-payment-release-rejected'])
             ->assertStatus(409)->assertJson(['error' => 'payment_rejected']);
 
+        $this->grantPaymentVerificationPermission();
         $this->actingAs($this->operator)->postJson(route('api.orders.payment-result', ['order' => $orderId]), [
             'status' => 'authorized', 'payment_reference' => 'PAY-AUTHORIZED',
         ], ['Idempotency-Key' => 'order-payment-result-authorized'])->assertOk()->assertJson(['payment_status' => 'authorized']);
@@ -112,6 +113,7 @@ class OrderFlowTest extends TestCase
             'lines' => [['product_id' => $this->product->id, 'quantity' => 1, 'unit_price' => 10]],
         ], ['Idempotency-Key' => 'order-payment-idem-create']);
         $orderId = (int) $response->assertCreated()->json('order_id');
+        $this->grantPaymentVerificationPermission();
         $this->actingAs($this->operator)->postJson(route('api.orders.confirm', ['order' => $orderId]), [], ['Idempotency-Key' => 'order-payment-idem-confirm'])->assertOk();
 
         $this->actingAs($this->operator)->postJson(route('api.orders.payment-result', ['order' => $orderId]), [
@@ -125,8 +127,29 @@ class OrderFlowTest extends TestCase
         $this->assertDatabaseHas('orders', ['id' => $orderId, 'payment_status' => 'authorized', 'payment_reference' => 'PAY-IDEM-1']);
     }
 
+    public function test_payment_authorization_requires_a_separate_manual_verification_permission(): void
+    {
+        $response = $this->actingAs($this->operator)->postJson(route('api.orders.store'), [
+            'customer_id' => $this->customerId, 'payment_required' => true,
+            'lines' => [['product_id' => $this->product->id, 'quantity' => 1, 'unit_price' => 10]],
+        ], ['Idempotency-Key' => 'order-payment-authz-create']);
+        $orderId = (int) $response->assertCreated()->json('order_id');
+
+        $this->actingAs($this->operator)->postJson(route('api.orders.payment-result', ['order' => $orderId]), [
+            'status' => 'authorized', 'payment_reference' => 'BANK-REFERENCE-1',
+        ], ['Idempotency-Key' => 'payment-authz-without-verify'])->assertForbidden();
+
+        $this->assertDatabaseHas('orders', ['id' => $orderId, 'payment_status' => 'pending']);
+    }
+
     private function createOrder(): int
     {
         return (int) $this->actingAs($this->operator)->postJson(route('api.orders.store'), ['customer_id' => $this->customerId, 'lines' => [['product_id' => $this->product->id, 'quantity' => 2, 'unit_price' => 10]]], ['Idempotency-Key' => 'order-'.uniqid()])->assertCreated()->json('order_id');
+    }
+
+    private function grantPaymentVerificationPermission(): void
+    {
+        $permission = EloquentPermission::create(['name' => 'Verificar pago manualmente', 'slug' => 'orders.payment.verify', 'action' => 'verify', 'module' => 'orders']);
+        $this->operator->roles()->first()->permissions()->attach($permission->id);
     }
 }
