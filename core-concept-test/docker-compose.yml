@@ -20,6 +20,12 @@ services:
       - ./:/var/www/html
     ports:
       - "127.0.0.1:18000:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --show-error --max-time 8 http://localhost:8080/up || exit 1"]
+      interval: 30s
+      timeout: 12s
+      retries: 3
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -35,7 +41,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U core_comercial -d core_comercial"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
       timeout: 5s
       retries: 5
