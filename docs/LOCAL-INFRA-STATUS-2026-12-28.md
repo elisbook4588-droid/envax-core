@@ -12,7 +12,8 @@
 | PostgreSQL Compose | CONFIGURADO | Servicio `postgres:16-alpine`; conexión de host limitada a `127.0.0.1`; nombre/usuario/clave se parametrizan desde `.env`. |
 | `.env` local | CONFIGURADO | Creado desde `.env.example` con `APP_KEY` y contraseña DB aleatorias locales. Está ignorado por Git; no copiar secretos a informes ni repositorios. |
 | Sintaxis Compose | PROBADO | `docker compose config -q` terminó correctamente, sin imprimir variables secretas. Esto valida configuración, no arranque ni conectividad. |
-| Docker daemon | PENDIENTE / BLOQUEADO | `docker info` no pudo conectar a `npipe:////./pipe/docker_engine`: el daemon no está ejecutándose/disponible. No se creó contenedor ni volumen. |
+| Docker daemon | PENDIENTE / BLOQUEADO | Se intentó iniciar Docker Desktop en segundo plano; `docker info` sigue sin conectar a `dockerDesktopLinuxEngine`. WSL status fue denegado en este contexto de ejecución. No se creó contenedor ni volumen. |
+| PostgreSQL Windows existente | NO USADO | El servicio `postgresql-x64-17` figura `Running`; no se inspeccionaron bases ni se conectó Laravel para evitar tocar un datastore local preexistente de dueño/uso no verificado. |
 | Driver PostgreSQL de PHP host | PENDIENTE / BLOQUEADO | PHP local muestra `PDO`, `pdo_mysql`, `pdo_sqlite`; no tiene `pdo_pgsql` ni DLL disponible en el directorio de extensiones inspeccionado. Laravel host no puede hablar con PostgreSQL hasta habilitar el driver o usar runtime PHP en contenedor. |
 | Migraciones contra PostgreSQL | PENDIENTE | No se ejecutaron: el servicio no está disponible y no se debe confundir SQLite de pruebas con PostgreSQL. |
 | POS ↔ API real | PENDIENTE | POS RC050 conserva `localStorage`; no se configuró ni probó un cliente autenticado contra Core. |
@@ -42,7 +43,8 @@
 ## Comandos/evidencias
 
 - `docker compose config -q` → configuración válida.
-- `docker info --format '{{.ServerVersion}}'` → daemon no disponible, pipe `docker_engine` ausente.
+- `docker info --format '{{.ServerVersion}}'` → daemon no disponible, pipe `dockerDesktopLinuxEngine` ausente incluso tras intentar iniciar Docker Desktop.
+- `Get-Service postgresql-x64-17` → `Running`; servicio existente se dejó intacto y sin conexiones.
 - `php -m` → `PDO`, `pdo_mysql`, `pdo_sqlite`; `pdo_pgsql` ausente.
 - `supabase_list_projects` (ambas cuentas) → activo/inactivo confirmados.
 - `supabase_list_tables` + `pg_policies` + advisors de security/performance/health → esquema/estado revisados, solo lectura.
