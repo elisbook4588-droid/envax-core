@@ -31,7 +31,6 @@ class SaleController extends Controller
             'lines' => 'required|array|min:1',
             'lines.*.product_id' => 'required|integer|min:1',
             'lines.*.quantity' => 'required|numeric|gt:0',
-            'lines.*.unit_price' => 'required|numeric|gte:0',
             'payments' => 'required|array|size:1',
             'payments.*.method' => 'required|in:cash',
             'payments.*.amount' => 'required|numeric|gt:0',

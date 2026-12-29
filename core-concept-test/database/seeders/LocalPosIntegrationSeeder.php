@@ -48,6 +48,7 @@ class LocalPosIntegrationSeeder extends Seeder
                 ['name' => 'Crear pedidos de prueba', 'slug' => 'orders.create', 'action' => 'create', 'module' => 'orders'],
                 ['name' => 'Registrar ventas locales de prueba', 'slug' => 'sales.create', 'action' => 'create', 'module' => 'sales'],
                 ['name' => 'Abrir caja local de prueba', 'slug' => 'cash.sessions.create', 'action' => 'create', 'module' => 'cash'],
+                ['name' => 'Consultar precios locales de prueba', 'slug' => 'pricing.quote', 'action' => 'quote', 'module' => 'pricing'],
             ];
             $permissionIds = collect($permissionRows)->map(fn (array $row): int => (int) EloquentPermission::firstOrCreate(
                 ['slug' => $row['slug']],
@@ -101,6 +102,11 @@ class LocalPosIntegrationSeeder extends Seeder
                 ['organization_id' => $organization->id, 'site_id' => $site->id, 'product_id' => $product->id, 'location' => 'DEFAULT', 'lot_serial' => null],
                 ['quantity_on_hand' => 25, 'quantity_reserved' => 0, 'quantity_blocked' => 0, 'quantity_in_quarantine' => 0],
             );
+            DB::table('product_price_tiers')->insertOrIgnore([
+                'organization_id' => $organization->id, 'site_id' => $site->id, 'product_id' => $product->id,
+                'minimum_quantity' => 1, 'unit_price' => 4500, 'currency' => 'COP', 'is_active' => true,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
         });
     }
 }

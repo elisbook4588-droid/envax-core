@@ -35,7 +35,7 @@ class SaleCheckoutTest extends TestCase
             'cash_session_id' => $session->id,
             'customer_id' => $customerId,
             'currency' => 'COP',
-            'lines' => [['product_id' => $product->id, 'quantity' => 2, 'unit_price' => 4500]],
+            'lines' => [['product_id' => $product->id, 'quantity' => 2, 'unit_price' => 1]],
             'payments' => [['method' => 'cash', 'amount' => 9000]],
         ];
 
@@ -47,6 +47,8 @@ class SaleCheckoutTest extends TestCase
         $this->assertDatabaseCount('sales', 1);
         $this->assertDatabaseCount('sale_lines', 1);
         $this->assertDatabaseCount('sale_payments', 1);
+        $this->assertDatabaseHas('sale_lines', ['sale_id' => $first->json('sale_id'), 'unit_price' => 4500]);
+        $this->assertDatabaseHas('sale_lines', ['sale_id' => $first->json('sale_id'), 'price_tier_id' => DB::table('product_price_tiers')->where('product_id', $product->id)->value('id')]);
         $this->assertDatabaseCount('stock_movements', 1);
         $this->assertDatabaseCount('cash_movements', 1);
         $this->assertDatabaseHas('stock_balances', ['product_id' => $product->id, 'quantity_on_hand' => 23]);

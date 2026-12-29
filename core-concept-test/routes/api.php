@@ -8,6 +8,7 @@ use App\Http\Controllers\Orders\OrderController;
 use App\Http\Controllers\Crm\CustomerController;
 use App\Http\Controllers\Core\ApiSessionController;
 use App\Http\Controllers\Sales\SaleController;
+use App\Http\Controllers\Pricing\ProductPriceQuoteController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -32,6 +33,10 @@ Route::get('v1/session', [ApiSessionController::class, 'show'])
 Route::post('v1/sales', [SaleController::class, 'store'])
     ->middleware(['auth', 'verified'])
     ->name('api.sales.store');
+
+Route::get('v1/pricing/products/{sku}/quote', [ProductPriceQuoteController::class, 'show'])
+    ->middleware(['auth', 'verified'])
+    ->name('api.pricing.products.quote');
 
 Route::prefix('v1/warehouse')->name('api.warehouse.')->middleware(['auth', 'verified'])->group(function () {
     // Todos los endpoints Warehouse derivan organización y sede del usuario autenticado.

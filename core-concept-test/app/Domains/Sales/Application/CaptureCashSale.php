@@ -5,6 +5,8 @@ namespace App\Domains\Sales\Application;
 use App\Domains\Cashier\Application\RegisterCashMovement;
 use App\Domains\Cashier\Infrastructure\EloquentCashSession;
 use App\Domains\Core\Application\AuditLogger;
+use App\Domains\Pricing\Application\PriceQuoteException;
+use App\Domains\Pricing\Application\QuoteProductPrice;
 use App\Domains\Warehouse\Application\RegisterStockMovement;
 use App\Domains\Warehouse\Infrastructure\EloquentProduct;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +18,7 @@ class CaptureCashSale
         private AuditLogger $auditLogger,
         private RegisterCashMovement $cashMovement,
         private RegisterStockMovement $stockMovement,
+        private QuoteProductPrice $priceQuote,
     ) {}
 
     /** @param array<string,mixed> $input */
@@ -27,7 +30,6 @@ class CaptureCashSale
             'currency' => strtoupper($input['currency'] ?? 'COP'),
             'lines' => array_map(fn (array $line): array => [
                 (int) $line['product_id'], number_format((float) $line['quantity'], 4, '.', ''),
-                number_format((float) $line['unit_price'], 4, '.', ''),
             ], $input['lines']),
             'payments' => array_map(fn (array $payment): array => [
                 $payment['method'], number_format((float) $payment['amount'], 4, '.', ''),
@@ -65,10 +67,15 @@ class CaptureCashSale
                     throw new SaleOperationException('product_not_found', 'El producto no existe o no está activo en la sede.');
                 }
                 $quantity = round((float) $line['quantity'], 4);
-                $unitPrice = round((float) $line['unit_price'], 4);
-                $lineTotal = round($quantity * $unitPrice, 4);
+                try {
+                    $quote = $this->priceQuote->execute($input['organization_id'], $input['site_id'], (int) $product->id, $quantity, strtoupper($input['currency'] ?? 'COP'));
+                } catch (PriceQuoteException $exception) {
+                    throw new SaleOperationException($exception->error, $exception->getMessage());
+                }
+                $unitPrice = $quote['unit_price'];
+                $lineTotal = $quote['line_total'];
                 $total = round($total + $lineTotal, 4);
-                $lines[] = compact('product', 'quantity', 'unitPrice', 'lineTotal');
+                $lines[] = compact('product', 'quantity', 'unitPrice', 'lineTotal', 'quote');
             }
             if ($total <= 0) {
                 throw new SaleOperationException('invalid_total', 'El total de la venta debe ser mayor que cero.');
@@ -93,7 +100,10 @@ class CaptureCashSale
                     'organization_id' => $input['organization_id'], 'site_id' => $input['site_id'], 'sale_id' => $sale,
                     'product_id' => $line['product']->id, 'product_sku_snapshot' => $line['product']->sku,
                     'product_name_snapshot' => $line['product']->name, 'quantity' => $line['quantity'],
-                    'unit_price' => $line['unitPrice'], 'line_total' => $line['lineTotal'], 'created_at' => now(), 'updated_at' => now(),
+                    'unit_price' => $line['unitPrice'], 'line_total' => $line['lineTotal'],
+                    'price_tier_id' => $line['quote']['price_tier_id'],
+                    'pricing_snapshot' => json_encode($line['quote'], JSON_THROW_ON_ERROR),
+                    'created_at' => now(), 'updated_at' => now(),
                 ]);
                 $movement = $this->stockMovement->execute([
                     'organization_id' => $input['organization_id'], 'site_id' => $input['site_id'],
