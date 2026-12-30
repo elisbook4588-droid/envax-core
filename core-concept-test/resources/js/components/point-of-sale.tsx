@@ -12,6 +12,39 @@ type Quote = { sku: string; price_tier_id: number; minimum_quantity: number; uni
 type CartLine = { product: Product; count: number; packaging: PackagingUnit; quote: Quote | null; pricing: boolean };
 type Receipt = { sale_id: number; sale_number: string; currency: string; subtotal_amount: number; tax_total: number; total_amount: number; customer: { number: string; name: string } | null; lines: Array<{ sku: string; name: string; quantity: number; unit_price: number; tax_code: string | null; tax_rate_percent: number | null; taxable_amount: number; tax_amount: number; line_total: number }> };
 
+type PendingCashSale = {
+    key: string;
+    sessionId: number;
+    payload: {
+        cash_session_id: number;
+        customer_id: number;
+        currency: 'COP';
+        lines: { product_id: number; quantity: number }[];
+        payments: { method: 'cash'; amount: number }[];
+    };
+};
+
+const PENDING_CASH_SALE_STORAGE_KEY = 'envax.pos.pending-cash-sale.v1';
+
+function restorePendingCashSale(): PendingCashSale | null {
+    if (typeof window === 'undefined') return null;
+    try {
+        const serialized = window.localStorage.getItem(PENDING_CASH_SALE_STORAGE_KEY);
+        if (!serialized) return null;
+        const pending = JSON.parse(serialized) as PendingCashSale;
+        if (!pending || typeof pending.key !== 'string' || !pending.key.startsWith('pos-sale-')
+            || !Number.isSafeInteger(pending.sessionId) || !pending.payload
+            || pending.payload.cash_session_id !== pending.sessionId
+            || !Number.isSafeInteger(pending.payload.customer_id)
+            || !Array.isArray(pending.payload.lines) || pending.payload.lines.length === 0
+            || !Array.isArray(pending.payload.payments) || pending.payload.payments.length !== 1
+            || pending.payload.payments[0]?.method !== 'cash') return null;
+        return pending;
+    } catch {
+        return null;
+    }
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const headers = new Headers({ Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' });
     const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content;
@@ -39,6 +72,7 @@ export default function PointOfSale({ onBack, onOpenCash }: { onBack: () => void
     const [step, setStep] = useState<'sale' | 'payment'>('sale');
     const [mobileCartOpen, setMobileCartOpen] = useState(false);
     const [receipt, setReceipt] = useState<Receipt | null>(null);
+    const [pendingSale, setPendingSale] = useState<PendingCashSale | null>(restorePendingCashSale);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<ApiError | null>(null);
     const searchRef = useRef<HTMLInputElement>(null);
@@ -74,7 +108,7 @@ export default function PointOfSale({ onBack, onOpenCash }: { onBack: () => void
 
     const total = useMemo(() => lines.reduce((sum, line) => sum + (line.quote?.total_amount ?? 0), 0), [lines]);
     const itemCount = lines.reduce((sum, line) => sum + line.count, 0);
-    const readyToContinue = Boolean(cashSession && lines.length && customer && lines.every((line) => line.quote && !line.pricing) && !busy);
+    const readyToContinue = Boolean(cashSession && lines.length && customer && !pendingSale && lines.every((line) => line.quote && !line.pricing) && !busy);
 
     async function getQuote(product: Product, count: number, packaging: PackagingUnit): Promise<Quote> {
         const quantity = count * packaging.factor;
@@ -126,20 +160,60 @@ export default function PointOfSale({ onBack, onOpenCash }: { onBack: () => void
         finally { setCheckingCustomer(false); }
     }
 
-    async function completeSale() {
-        if (!cashSession || !customer || !lines.length || lines.some((line) => !line.quote)) return;
+    async function submitPendingSale(pending: PendingCashSale) {
+        // Preserve the exact payload and idempotency key even when the HTTP response is lost.
+        if (!cashSession || cashSession.session_id !== pending.sessionId) {
+            setError({ status: 409, message: 'Hay una venta pendiente de otra sesión de caja. Verifica su estado antes de continuar.' });
+            return;
+        }
         setBusy(true); setError(null);
         try {
             const sale = await request<{ sale_id: number }>('/api/v1/sales', {
-                method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `pos-sale-${crypto.randomUUID()}` },
-                body: JSON.stringify({ cash_session_id: cashSession.session_id, customer_id: customer.id, currency: 'COP',
-                    lines: lines.map((line) => ({ product_id: line.product.id, quantity: line.count * line.packaging.factor })),
-                    payments: [{ method: 'cash', amount: total }] }),
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Idempotency-Key': pending.key },
+                body: JSON.stringify(pending.payload),
             });
-            const result = await request<{ receipt: Receipt }>(`/api/v1/sales/${sale.sale_id}/receipt`);
-            setReceipt(result.receipt); setStep('sale');
-        } catch (caught) { setError(caught as ApiError); }
-        finally { setBusy(false); }
+            const result = await request<{ receipt: Receipt }>('/api/v1/sales/' + sale.sale_id + '/receipt');
+            // Only mark the operation resolved after retrieving the authoritative receipt.
+            window.localStorage.removeItem(PENDING_CASH_SALE_STORAGE_KEY);
+            setPendingSale(null);
+            setReceipt(result.receipt);
+            setStep('sale');
+        } catch (caught) {
+            // Do not create a new sale key on retry. The first request may already have committed.
+            setError(caught as ApiError);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function completeSale() {
+        if (pendingSale) {
+            await submitPendingSale(pendingSale);
+            return;
+        }
+        if (!cashSession || !customer || !lines.length || lines.some((line) => !line.quote)) return;
+
+        const pending: PendingCashSale = {
+            key: 'pos-sale-' + crypto.randomUUID(),
+            sessionId: cashSession.session_id,
+            payload: {
+                cash_session_id: cashSession.session_id,
+                customer_id: customer.id,
+                currency: 'COP',
+                lines: lines.map((line) => ({ product_id: line.product.id, quantity: line.count * line.packaging.factor })),
+                payments: [{ method: 'cash', amount: total }],
+            },
+        };
+        try {
+            // Persist before sending to survive a reload or mobile browser interruption.
+            window.localStorage.setItem(PENDING_CASH_SALE_STORAGE_KEY, JSON.stringify(pending));
+        } catch {
+            setError({ status: 0, message: 'No se pudo guardar la operación pendiente en este dispositivo. No se ha enviado la venta.' });
+            return;
+        }
+        setPendingSale(pending);
+        await submitPendingSale(pending);
     }
 
     function startNewSale() { setReceipt(null); setLines([]); setCustomer(null); setCustomerNumber(''); setStep('sale'); setSearch(''); window.requestAnimationFrame(() => searchRef.current?.focus()); }
@@ -163,6 +237,11 @@ export default function PointOfSale({ onBack, onOpenCash }: { onBack: () => void
 
     return <div className="min-h-screen bg-[#f5f7fb] pb-20 text-[#142640] md:pb-0">
         <header className="flex min-h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-6"><div className="flex min-w-0 items-center gap-3"><Button variant="ghost" size="icon" aria-label="Volver al inicio" onClick={onBack} className="shrink-0 text-slate-600"><ArrowLeft className="size-4" /></Button><div className="min-w-0"><div className="flex items-center gap-2"><span className="truncate text-sm font-semibold tracking-tight">ENVAX <span className="font-normal text-slate-400">/</span> Venta rápida</span><ModuleStatusBadge status="PARCIAL" /></div><p className="mt-0.5 truncate text-xs text-slate-500">{checkingSession ? 'Consultando turno…' : cashSession ? `Caja abierta · ${cashSession.user_name ?? 'Cajero'} · turno #${cashSession.session_id}` : 'Caja cerrada'}</p></div></div><span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${online ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>{online ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />}{online ? 'En línea' : 'Sin conexión'}</span></header>
+        {pendingSale && !receipt && <div role="alert" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:mx-6">
+            <span>Existe un cobro pendiente de verificar. No registres otra venta hasta recuperar el resultado.</span>
+            <Button type="button" variant="outline" disabled={busy || !cashSession || cashSession.session_id !== pendingSale.sessionId}
+                onClick={() => void submitPendingSale(pendingSale)}>Reintentar el mismo registro</Button>
+        </div>}
         {error && <div role="alert" className="mx-4 mt-3 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800 sm:mx-6"><AlertCircle className="size-4 shrink-0" />{error.message}</div>}
         {receipt ? <section className="mx-auto max-w-3xl px-4 py-10 sm:px-6"><div className="rounded-xl border border-emerald-200 bg-white p-5 sm:p-7"><div className="flex items-start justify-between gap-4"><div><div className="flex items-center gap-2 text-sm font-medium text-emerald-800"><BadgeCheck className="size-4" /> Venta registrada</div><h1 className="mt-2 text-2xl font-semibold">{receipt.sale_number}</h1><p className="mt-1 text-sm text-slate-500">{receipt.customer?.name} · {receipt.customer?.number}</p></div><p className="text-xl font-semibold">{money(receipt.total_amount, receipt.currency)}</p></div><div className="mt-5 divide-y divide-slate-100 border-y border-slate-100">{receipt.lines.map((line, index) => <div key={`${line.sku}-${index}`} className="flex justify-between gap-4 py-3 text-sm"><div><strong>{line.name}</strong><span className="block text-xs text-slate-500">{line.sku} · {line.quantity} unidades</span></div><span className="font-medium">{money(line.line_total, receipt.currency)}</span></div>)}</div><div className="mt-4 space-y-2 text-sm"><ReceiptRow label="Base gravable" value={money(receipt.subtotal_amount, receipt.currency)} /><ReceiptRow label="Impuestos" value={money(receipt.tax_total, receipt.currency)} /><ReceiptRow label="Total cobrado" value={money(receipt.total_amount, receipt.currency)} strong /></div><Button className="mt-6 w-full bg-[#075fe4] text-white hover:bg-[#054fbd] sm:w-auto" onClick={startNewSale}>Nueva venta</Button></div></section> : <div className="mx-auto grid max-w-[1500px] gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_390px] lg:gap-5 lg:px-8 lg:py-5">
             <section className="min-h-[calc(100vh-6.5rem)] rounded-xl border border-slate-200 bg-white p-4 sm:p-6">

@@ -1,0 +1,95 @@
+name: ENVAX Core and POS checks
+
+on:
+  push:
+    branches:
+      - integration/envax-pos-v1-worktree
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-and-pos:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core-concept-test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: PHP 8.4 and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+          extensions: sqlite3, pdo_sqlite, mbstring, fileinfo
+
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: core-concept-test/package-lock.json
+
+      - name: Prepare isolated application
+        run: |
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist --no-progress
+          php artisan key:generate --force
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Lint, typecheck and Laravel tests
+        run: composer ci:check
+
+      - name: Set up Python for browser acceptance
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install headless Chromium
+        run: |
+          python -m pip install 'playwright>=1.50,<2'
+          python -m playwright install --with-deps chromium
+
+      - name: Run POS browser acceptance on isolated synthetic data
+        env:
+          APP_ENV: local
+          APP_URL: http://127.0.0.1:18000
+          DB_CONNECTION: sqlite
+          SESSION_DRIVER: file
+          CACHE_STORE: file
+          QUEUE_CONNECTION: sync
+        run: |
+          touch database/database.sqlite
+          export DB_DATABASE="$PWD/database/database.sqlite"
+          export ENVAX_BROWSER_SQLITE_DB="$DB_DATABASE"
+          export ENVAX_LOCAL_POS_PASSWORD="$(openssl rand -hex 24)"
+          php artisan migrate --force
+          php artisan db:seed --class=LocalPosIntegrationSeeder --force
+          php artisan serve --host=127.0.0.1 --port=18000 > /tmp/envax-pos-php.log 2>&1 &
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:18000/up > /dev/null; then break; fi
+            sleep 1
+          done
+          python tests/e2e/pos-browser-smoke.py
+
+      - name: Upload POS interface screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: envax-pos-browser-screenshots
+          path: core-concept-test/artifacts/pos-browser/*.png
+          if-no-files-found: ignore
+          retention-days: 14
