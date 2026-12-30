@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - integration/envax-pos-v1-worktree
-      - work/pos-visible-2026-12-30
   pull_request:
 
 permissions:
