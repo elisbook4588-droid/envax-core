@@ -44,6 +44,7 @@ with sync_playwright() as playwright:
     page.locator("#email").fill("pos-integration@envax.local")
     page.locator("#password").fill(os.environ["ENVAX_LOCAL_POS_PASSWORD"])
     page.locator('[data-test="login-button"]').click()
+    page.wait_for_url("**/dashboard", timeout=20000)
     page.goto(BASE + TEAM + "/cash", wait_until="domcontentloaded")
     expect(page.get_by_text("Caja", exact=False).first).to_be_visible()
     page.get_by_role("button", name="Abrir caja").click()
@@ -83,7 +84,8 @@ with sync_playwright() as playwright:
     expect(page.get_by_text("Venta registrada")).to_be_visible(timeout=15000)
     page.screenshot(path=str(OUT / "04-pos-venta-recuperada.png"), full_page=True)
 
-    mobile = context.new_page(viewport={"width": 390, "height": 844})
+    mobile = context.new_page()
+    mobile.set_viewport_size({"width": 390, "height": 844})
     mobile.goto(BASE + TEAM + "/pos", wait_until="domcontentloaded")
     expect(mobile.locator("#pos-search")).to_be_visible()
     mobile.screenshot(path=str(OUT / "05-pos-movil.png"), full_page=True)
